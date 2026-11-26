@@ -1,0 +1,19 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Environment variables and secrets
+.env
+
+# Databases
+db.sqlite3
+
+# Node / React (for later)
+node_modules/
+dist/
+
+# Editors and OS
+.vscode/
+.DS_Store
+Thumbs.db
