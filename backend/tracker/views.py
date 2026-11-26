@@ -1,3 +1,154 @@
-from django.shortcuts import render
+from itertools import groupby
+
+from django.db import transaction
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+from rest_framework import viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .milestone_templates import create_milestones
+from .models import Project, Task
+from .serializers import ProjectSerializer, TaskSerializer
+from .services import (
+    complete_task,
+    has_active_completion,
+    progress_snapshot,
+    undo_task,
+)
 
 # Create your views here.
+def read_date(source, name, required=True):
+    raw = source.get(name)
+    if not raw:
+        if required:
+            raise ValidationError({name: "This field is required (YYYY-MM-DD)."})
+        return None
+    try:
+        value = parse_date(raw)
+    except (ValueError, TypeError):
+        value = None
+    if value is None:
+        raise ValidationError({name: "Enter a valid date in YYYY-MM-DD format."})
+    return value
+
+
+class ProjectViewSet(viewsets.ModelViewSet):
+    serializer_class = ProjectSerializer
+
+    def get_queryset(self):
+        queryset = Project.objects.filter(owner=self.request.user)
+        status = self.request.query_params.get("status")
+        if status:
+            queryset = queryset.filter(status=status)
+        return queryset
+
+    def perform_create(self, serializer):
+        with transaction.atomic():
+            project = serializer.save(owner=self.request.user)
+            create_milestones(project)
+
+
+class TaskViewSet(viewsets.ModelViewSet):
+    serializer_class = TaskSerializer
+
+    def get_queryset(self):
+        params = self.request.query_params
+        queryset = Task.objects.filter(
+            project__owner=self.request.user
+        ).select_related("project")
+
+        if params.get("project"):
+            queryset = queryset.filter(project_id=params["project"])
+        if params.get("status"):
+            queryset = queryset.filter(status=params["status"])
+        if params.get("date"):
+            queryset = queryset.filter(scheduled_date=read_date(params, "date"))
+        if params.get("date_from"):
+            queryset = queryset.filter(scheduled_date__gte=read_date(params, "date_from"))
+        if params.get("date_to"):
+            queryset = queryset.filter(scheduled_date__lte=read_date(params, "date_to"))
+        return queryset
+
+    def _result(self, task, changed, milestone_before):
+        context = self.get_serializer_context()
+        after = progress_snapshot(task.project)["current_milestone"]
+        return {
+            "task": TaskSerializer(task, context=context).data,
+            "project": ProjectSerializer(task.project, context=context).data,
+            "changed": changed,
+            "milestone_changed": getattr(milestone_before, "id", None)
+            != getattr(after, "id", None),
+        }
+
+    @action(detail=True, methods=["post"])
+    def complete(self, request, pk=None):
+        task = self.get_object()
+        local_date = read_date(request.data, "date")  # the user's local date
+        notes = request.data.get("notes", "")
+        before = progress_snapshot(task.project)["current_milestone"]
+        try:
+            _, created = complete_task(task, local_date, notes)
+        except ValueError as error:
+            raise ValidationError(str(error))
+        return Response(self._result(task, created, before))
+
+    @action(detail=True, methods=["post"])
+    def undo(self, request, pk=None):
+        task = self.get_object()
+        before = progress_snapshot(task.project)["current_milestone"]
+        record = undo_task(task)
+        return Response(self._result(task, record is not None, before))
+
+
+class TodayView(APIView):
+    def get(self, request):
+        day = read_date(request.query_params, "date", required=False) or timezone.localdate()
+        context = {"request": request}
+
+        tasks = (
+            Task.objects.filter(
+                project__owner=request.user,
+                project__status=Project.Status.ACTIVE,
+                status=Task.Status.ACTIVE,
+            )
+            .select_related("project")
+            .annotate(done=has_active_completion())
+        )
+
+        todays = list(
+            tasks.filter(scheduled_date=day).order_by("project_id", "position", "id")
+        )
+        completed_count = sum(1 for task in todays if task.done)
+        total = len(todays)
+
+        grouped = []
+        for _, group in groupby(todays, key=lambda task: task.project_id):
+            group = list(group)
+            project = group[0].project
+            grouped.append({
+                "project": {"id": project.id, "title": project.title, "icon": project.icon},
+                "tasks": TaskSerializer(group, many=True, context=context).data,
+            })
+
+        overdue = tasks.filter(scheduled_date__lt=day, done=False).order_by(
+            "scheduled_date", "project_id", "position"
+        )
+        upcoming = tasks.filter(scheduled_date__gt=day).order_by(
+            "scheduled_date", "project_id", "position"
+        )[:5]
+
+        return Response({
+            "date": day,
+            "daily": {
+                "total": total,
+                "completed": completed_count,
+                "remaining": total - completed_count,
+                "percentage": completed_count * 100 // total if total else 0,
+            },
+            "projects": grouped,
+            "overdue": TaskSerializer(overdue, many=True, context=context).data,
+            "upcoming": TaskSerializer(upcoming, many=True, context=context).data,
+        })
