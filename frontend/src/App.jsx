@@ -1,26 +1,21 @@
-import { useEffect, useState } from "react";
-import client from "./api/client";
+import { Route, Routes } from "react-router-dom";
+import Layout from "./components/Layout";
+import Dashboard from "./pages/Dashboard";
+import Placeholder from "./pages/Placeholder";
 
 function App() {
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    client
-      .get("/hello/")
-      .then((response) => setMessage(response.data.message))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
-
   return (
-    <div style={{ padding: "2rem", fontFamily: "sans-serif" }}>
-      <h1>Personal Growth Tracker</h1>
-      {loading && <p>Connecting to Django...</p>}
-      {message && <p style={{ color: "green" }}>✅ {message}</p>}
-      {error && <p style={{ color: "crimson" }}>❌ Could not reach Django: {error}</p>}
-    </div>
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/projects" element={<Placeholder title="My Projects" phase="Phase 6" />} />
+        <Route path="/today" element={<Placeholder title="Today's Tasks" phase="Phase 7-8" />} />
+        <Route path="/history" element={<Placeholder title="Progress History" phase="Phase 12" />} />
+        <Route path="/achievements" element={<Placeholder title="Achievements" phase="Phase 11" />} />
+        <Route path="/settings" element={<Placeholder title="Settings" phase="Phase 13" />} />
+        <Route path="*" element={<Placeholder title="Page not found" phase="never (check the URL)" />} />
+      </Route>
+    </Routes>
   );
 }
 

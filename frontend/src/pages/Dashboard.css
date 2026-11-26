@@ -1,0 +1,158 @@
+.page-header {
+  margin-bottom: 1.5rem;
+}
+
+.page-header h1 {
+  font-size: 1.75rem;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.stat-label {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.stat-detail {
+  margin-top: 0.6rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.motivation {
+  background: linear-gradient(135deg, var(--primary-soft), var(--success-soft));
+  border: none;
+}
+
+.section-title {
+  font-size: 1.15rem;
+  margin: 2rem 0 0.85rem;
+}
+
+.task-group,
+.overdue {
+  margin-bottom: 1rem;
+}
+
+.overdue {
+  background: var(--warning-soft);
+  border-color: #f3d9a6;
+}
+
+.task-group-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.task-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.task-row:first-child {
+  border-top: none;
+}
+
+.task-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.task-icon.done {
+  color: var(--success);
+}
+
+.task-title {
+  flex: 1;
+  font-weight: 500;
+}
+
+.task-row.done .task-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.task-meta {
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.project-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.project-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(31, 36, 48, 0.1);
+}
+
+.project-card-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.project-card h3 {
+  font-size: 1.05rem;
+}
+
+.project-icon {
+  font-size: 2rem;
+}
+
+.milestone {
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.project-card-stats,
+.project-card-next {
+  font-size: 0.85rem;
+}
+
+@media (max-width: 520px) {
+  .task-row {
+    flex-wrap: wrap;
+  }
+
+  .task-meta {
+    width: 100%;
+    text-align: left;
+    padding-left: 2rem;
+  }
+}
