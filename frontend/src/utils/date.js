@@ -1,3 +1,4 @@
+
 export function localDateString(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -8,6 +9,12 @@ export function localDateString(date = new Date()) {
 export function parseLocalDate(isoDate) {
   const [year, month, day] = isoDate.split("-").map(Number);
   return new Date(year, month - 1, day);
+}
+
+export function addDays(isoDate, days) {
+  const date = parseLocalDate(isoDate);
+  date.setDate(date.getDate() + days);
+  return localDateString(date);
 }
 
 export function formatLongDate(date = new Date()) {

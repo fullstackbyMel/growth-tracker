@@ -1,34 +1,12 @@
-import { useEffect, useState } from "react";
-import { CircleCheck, Circle, AlertCircle } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AlertCircle } from "lucide-react";
 import { getProjects, getToday } from "../api/tracker";
-import {
-  formatLongDate,
-  formatShortDate,
-  greeting,
-  localDateString,
-} from "../utils/date";
+import { formatLongDate, greeting, localDateString } from "../utils/date";
 import ProgressBar from "../components/ProgressBar";
 import ProjectCard from "../components/ProjectCard";
+import RescheduleControl from "../components/RescheduleControl";
+import TaskRow from "../components/TaskRow";
 import "./Dashboard.css";
-
-function TaskRow({ task, showDate = false }) {
-  return (
-    <li className={`task-row ${task.is_completed ? "done" : ""}`}>
-      {task.is_completed ? (
-        <CircleCheck size={20} className="task-icon done" aria-label="Completed" />
-      ) : (
-        <Circle size={20} className="task-icon" aria-label="Not completed" />
-      )}
-      <span className="task-title">{task.title}</span>
-      <span className="muted task-meta">
-        {showDate && <>{formatShortDate(task.scheduled_date)} · </>}
-        {task.project_title}
-        {task.scheduled_time && <> · {task.scheduled_time.slice(0, 5)}</>}
-        {task.estimated_minutes && <> · {task.estimated_minutes} min</>}
-      </span>
-    </li>
-  );
-}
 
 function Dashboard() {
   const [todayData, setTodayData] = useState(null);
@@ -36,17 +14,23 @@ function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const load = useCallback(() => {
     const day = localDateString(); // the user's LOCAL date
 
-    Promise.all([getToday(day), getProjects()])
+    // Fetch both at the same time instead of one after the other.
+    return Promise.all([getToday(day), getProjects()])
       .then(([today, projectList]) => {
         setTodayData(today);
         setProjects(projectList);
+        setError("");
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   if (loading) return <p className="state-message">Loading your dashboard...</p>;
   if (error)
@@ -56,6 +40,7 @@ function Dashboard() {
       </p>
     );
 
+  // Overall progress across ACTIVE projects (sums numbers Django calculated).
   const activeProjects = projects.filter((p) => p.status === "active");
   const totalTasks = activeProjects.reduce((sum, p) => sum + p.progress.total_tasks, 0);
   const doneTasks = activeProjects.reduce((sum, p) => sum + p.progress.completed_tasks, 0);
@@ -109,7 +94,7 @@ function Dashboard() {
             </h3>
             <ul className="task-list">
               {group.tasks.map((task) => (
-                <TaskRow key={task.id} task={task} />
+                <TaskRow key={task.id} task={task} showProject={false} />
               ))}
             </ul>
           </div>
@@ -139,11 +124,16 @@ function Dashboard() {
             {overdue.length === 1 ? "task" : "tasks"}
           </h3>
           <p className="muted">
-            Missed tasks are never marked done automatically. Rescheduling arrives in Phase 7.
+            Missed tasks are never marked done automatically. Pick a new date for each one.
           </p>
           <ul className="task-list">
             {overdue.map((task) => (
-              <TaskRow key={task.id} task={task} showDate />
+              <TaskRow
+                key={task.id}
+                task={task}
+                showDate
+                actions={<RescheduleControl task={task} onDone={load} />}
+              />
             ))}
           </ul>
         </div>
@@ -151,7 +141,7 @@ function Dashboard() {
 
       <h2 className="section-title">Your projects</h2>
       {projects.length === 0 ? (
-        <p className="state-message">No projects yet. Project creation arrives in Phase 6.</p>
+        <p className="state-message">No projects yet. Create one from the Projects page.</p>
       ) : (
         <section className="project-grid">
           {projects.map((project) => (

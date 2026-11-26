@@ -1,0 +1,90 @@
+.project-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.project-link:hover {
+  color: var(--primary);
+}
+
+.filter-tabs {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.filter-tab {
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.88rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.filter-tab.selected {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.filter-count {
+  opacity: 0.7;
+  margin-left: 0.2rem;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 2rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.detail-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.detail-icon {
+  font-size: 3rem;
+}
+
+.detail-description {
+  max-width: 65ch;
+  margin-bottom: 0.5rem;
+}
+
+.detail-dates {
+  margin-bottom: 1.25rem;
+  font-size: 0.9rem;
+}
+
+.detail-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.detail-milestone {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.detail-milestone-icon {
+  font-size: 3.5rem;
+  line-height: 1;
+}
+
+.detail-actions {
+  margin-bottom: 0.5rem;
+}

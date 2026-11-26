@@ -1,0 +1,154 @@
+/* ---------- Task rows ---------- */
+.task-number {
+  width: 1.4rem;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.task-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+}
+
+.task-main .task-title {
+  flex: none;
+}
+
+.task-desc {
+  font-size: 0.85rem;
+  white-space: pre-line;
+}
+
+.task-row.cancelled {
+  opacity: 0.6;
+}
+
+.task-row.cancelled .task-title {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.task-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.icon-btn:focus-visible {
+  outline: 3px solid var(--primary-soft);
+  border-radius: 10px;
+}
+
+.icon-btn.danger:hover:not(:disabled) {
+  background: #fdecea;
+  color: #b42318;
+}
+
+.btn-small {
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8rem;
+  border-radius: 10px;
+}
+
+/* ---------- Reschedule control ---------- */
+.reschedule {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.reschedule input[type="date"],
+.day-nav input[type="date"] {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* ---------- Project task section ---------- */
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin: 2rem 0 0.85rem;
+}
+
+.section-header .section-title {
+  margin: 0;
+}
+
+.task-add {
+  margin-bottom: 1rem;
+}
+
+.task-form {
+  max-width: none;
+}
+
+.task-edit {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.field-row-3 {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 1rem;
+}
+
+/* ---------- Today page ---------- */
+.day-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.day-summary {
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 520px) {
+  .field-row-3 {
+    grid-template-columns: 1fr;
+  }
+}

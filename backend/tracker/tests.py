@@ -206,3 +206,98 @@ class ValidationAndSecurityTests(ApiTestCase):
     def test_api_requires_authentication_when_not_in_debug(self):
         self.client.force_authenticate(None)
         self.assertIn(self.client.get("/api/projects/").status_code, (401, 403))
+
+
+class ProjectManagementTests(ApiTestCase):
+    def patch(self, project, data):
+        return self.client.patch(f"/api/projects/{project.id}/", data, format="json")
+
+    def test_pause_archive_and_reactivate(self):
+        for status in ("paused", "archived", "active"):
+            response = self.patch(self.project, {"status": status})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data["status"], status)
+
+    def test_completed_status_cannot_be_set_by_hand(self):
+        response = self.patch(self.project, {"status": "completed"})
+        self.assertEqual(response.status_code, 400)
+
+    def test_theme_cannot_change_after_creation(self):
+        response = self.patch(self.project, {"visual_theme": "fitness"})
+        self.assertEqual(response.status_code, 400)
+
+    def test_target_date_can_be_cleared_while_moving_start_date(self):
+        project = Project.objects.create(
+            owner=self.user, title="Dated",
+            start_date=date(2026, 11, 1), target_date=date(2026, 12, 1),
+        )
+        response = self.patch(
+            project, {"start_date": "2027-01-01", "target_date": None}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["target_date"])
+
+    def test_deleting_a_project_removes_its_tasks_and_history(self):
+        task = self.make_tasks(1)[0]
+        CompletionRecord.objects.create(task=task, completion_date=TODAY)
+        response = self.client.delete(f"/api/projects/{self.project.id}/")
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(Task.objects.count(), 0)
+        self.assertEqual(CompletionRecord.objects.count(), 0)
+
+class TaskManagementTests(ApiTestCase):
+    def reorder(self, project, order):
+        return self.client.post(
+            f"/api/projects/{project.id}/reorder_tasks/", {"order": order}, format="json"
+        )
+
+    def test_reorder_tasks(self):
+        a, b, c = self.make_tasks(3)
+        response = self.reorder(self.project, [c.id, a.id, b.id])
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([t["id"] for t in response.data], [c.id, a.id, b.id])
+        for expected, task in enumerate([c, a, b], start=1):
+            task.refresh_from_db()
+            self.assertEqual(task.position, expected)
+
+    def test_reorder_rejects_missing_or_duplicate_ids(self):
+        a, b = self.make_tasks(2)
+        self.assertEqual(self.reorder(self.project, [a.id]).status_code, 400)
+        self.assertEqual(self.reorder(self.project, [a.id, a.id]).status_code, 400)
+        self.assertEqual(self.reorder(self.project, "nope").status_code, 400)
+
+    def test_cannot_reorder_other_users_project(self):
+        theirs = Project.objects.create(owner=self.other, title="Secret")
+        self.assertEqual(self.reorder(theirs, []).status_code, 404)
+
+    def test_task_cannot_be_moved_to_another_project(self):
+        task = self.make_tasks(1)[0]
+        other_project = Project.objects.create(owner=self.user, title="Other")
+        response = self.client.patch(
+            f"/api/tasks/{task.id}/", {"project": other_project.id}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_position_cannot_be_set_directly(self):
+        task = self.make_tasks(1)[0]
+        self.client.patch(f"/api/tasks/{task.id}/", {"position": 99}, format="json")
+        task.refresh_from_db()
+        self.assertEqual(task.position, 1)
+
+    def test_date_range_filter_orders_by_date(self):
+        later = self.make_tasks(1, day=TOMORROW)[0]
+        sooner = self.make_tasks(1, day=TODAY)[0]
+        self.make_tasks(1, day=date(2027, 1, 1)) 
+        response = self.client.get("/api/tasks/?date_from=2026-11-26&date_to=2026-11-27")
+        self.assertEqual([t["id"] for t in response.data], [sooner.id, later.id])
+
+    def test_estimated_minutes_must_be_positive(self):
+        response = self.client.post(
+            "/api/tasks/",
+            {
+                "project": self.project.id, "title": "T",
+                "scheduled_date": "2026-11-26", "estimated_minutes": 0,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)

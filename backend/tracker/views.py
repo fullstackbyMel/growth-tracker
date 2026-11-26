@@ -34,7 +34,6 @@ def read_date(source, name, required=True):
         raise ValidationError({name: "Enter a valid date in YYYY-MM-DD format."})
     return value
 
-
 class ProjectViewSet(viewsets.ModelViewSet):
     serializer_class = ProjectSerializer
 
@@ -49,6 +48,34 @@ class ProjectViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             project = serializer.save(owner=self.request.user)
             create_milestones(project)
+
+    @action(detail=True, methods=["post"])
+    def reorder_tasks(self, request, pk=None):
+        """Body: {"order": [task ids, in the new order]}"""
+        project = self.get_object() 
+        order = request.data.get("order")
+
+        if not isinstance(order, list) or not all(type(i) is int for i in order):
+            raise ValidationError({"order": "Send a list of task ids."})
+
+        tasks = {task.id: task for task in project.tasks.all()}
+        if len(order) != len(set(order)) or set(order) != set(tasks):
+            raise ValidationError(
+                {"order": "The list must contain every task of this project exactly once."}
+            )
+
+        now = timezone.now()
+        for position, task_id in enumerate(order, start=1):
+            tasks[task_id].position = position
+            tasks[task_id].updated_at = now
+
+        with transaction.atomic():
+            Task.objects.bulk_update(tasks.values(), ["position", "updated_at"])
+
+        context = self.get_serializer_context()
+        return Response(
+            TaskSerializer(project.tasks.all(), many=True, context=context).data
+        )
 
 
 class TaskViewSet(viewsets.ModelViewSet):
@@ -70,6 +97,9 @@ class TaskViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(scheduled_date__gte=read_date(params, "date_from"))
         if params.get("date_to"):
             queryset = queryset.filter(scheduled_date__lte=read_date(params, "date_to"))
+
+        if any(params.get(key) for key in ("date", "date_from", "date_to")):
+            queryset = queryset.order_by("scheduled_date", "project_id", "position", "id")
         return queryset
 
     def _result(self, task, changed, milestone_before):

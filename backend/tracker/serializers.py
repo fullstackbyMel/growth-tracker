@@ -40,19 +40,36 @@ class ProjectSerializer(serializers.ModelSerializer):
             "next_milestone": MilestoneSerializer(upcoming).data if upcoming else None,
         }
 
+    def validate_status(self, value):
+        already = self.instance is not None and self.instance.status == value
+        if value == Project.Status.COMPLETED and not already:
+            raise serializers.ValidationError(
+                "Projects are completed through progress, not set by hand."
+            )
+        return value
+
+    def validate_visual_theme(self, value):
+        if self.instance is not None and value != self.instance.visual_theme:
+            raise serializers.ValidationError(
+                "The theme cannot be changed after the project is created."
+            )
+        return value
+
     def validate(self, attrs):
+        instance = self.instance
         start = attrs.get("start_date") or (
-            self.instance.start_date if self.instance else timezone.localdate()
+            instance.start_date if instance else timezone.localdate()
         )
-        target = attrs.get("target_date") or (
-            self.instance.target_date if self.instance else None
-        )
+        if "target_date" in attrs:
+            target = attrs["target_date"]
+        else:
+            target = instance.target_date if instance else None
+
         if target and target < start:
             raise serializers.ValidationError(
                 {"target_date": "Target date cannot be before the start date."}
             )
         return attrs
-
 
 class TaskSerializer(serializers.ModelSerializer):
     project_title = serializers.CharField(source="project.title", read_only=True)
@@ -67,7 +84,10 @@ class TaskSerializer(serializers.ModelSerializer):
             "estimated_minutes", "status", "is_completed", "completed_at",
             "created_at", "updated_at",
         ]
-        read_only_fields = ["created_at", "updated_at"]
+        read_only_fields = ["position", "created_at", "updated_at"]
+        extra_kwargs = {
+            "estimated_minutes": {"min_value": 1, "max_value": 1440},
+        }
 
     def _active_completion(self, obj):
         return obj.completions.filter(undone_at__isnull=True).first()
@@ -83,12 +103,15 @@ class TaskSerializer(serializers.ModelSerializer):
         request = self.context["request"]
         if project.owner_id != request.user.id:
             raise serializers.ValidationError("Project not found.")
+        if self.instance is not None and project.pk != self.instance.project_id:
+            raise serializers.ValidationError(
+                "A task cannot be moved to another project."
+            )
         return project
 
     def create(self, validated_data):
-        if not validated_data.get("position"):
-            last = Task.objects.filter(
-                project=validated_data["project"]
-            ).aggregate(highest=Max("position"))["highest"]
-            validated_data["position"] = (last or 0) + 1
+        last = Task.objects.filter(
+            project=validated_data["project"]
+        ).aggregate(highest=Max("position"))["highest"]
+        validated_data["position"] = (last or 0) + 1
         return super().create(validated_data)

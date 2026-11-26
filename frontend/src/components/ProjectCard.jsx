@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import ProgressBar from "./ProgressBar";
 
 function ProjectCard({ project }) {
@@ -12,7 +13,11 @@ function ProjectCard({ project }) {
           {project.icon}
         </span>
         <div>
-          <h3>{project.title}</h3>
+          <h3>
+            <Link to={`/projects/${project.id}`} className="project-link">
+              {project.title}
+            </Link>
+          </h3>
           {project.status !== "active" && (
             <span className="badge">{project.status}</span>
           )}
