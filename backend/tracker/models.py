@@ -182,3 +182,21 @@ class Achievement(models.Model):
 
     def __str__(self):
         return self.title
+
+class MotivationLog(models.Model):
+    """Remembers what we said, so the same message is not repeated too soon."""
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="motivation_logs",
+    )
+    text = models.CharField(max_length=300)
+    source = models.CharField(max_length=10, default="template")  # "template" or "ai"
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return self.text

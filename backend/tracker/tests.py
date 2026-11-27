@@ -7,7 +7,17 @@ from rest_framework.test import APITestCase
 from .milestone_templates import create_milestones
 from .models import CompletionRecord, Project, Task
 from .services import progress_snapshot
+import random
+from datetime import timedelta
+from unittest.mock import patch
 
+from django.test import override_settings
+from django.utils import timezone
+
+from .ai_messages import clean_ai_text
+from .models import MotivationLog
+from .motivation import TEMPLATES, pick
+from .services import current_streak
 # Create your tests here.
 
 
@@ -414,3 +424,122 @@ class StageTests(ApiTestCase):
         data = self.client.get(f"/api/projects/{project.id}/").data
         thresholds = [m["threshold_percentage"] for m in data["milestones"]]
         self.assertEqual(thresholds, [0, 20, 40, 60, 80, 100])
+
+
+
+
+class MotivationTests(ApiTestCase):
+    def complete(self, task, day="2026-11-26"):
+        return self.client.post(
+            f"/api/tasks/{task.id}/complete/", {"date": day}, format="json"
+        )
+
+    def test_complete_returns_message_and_logs_it(self):
+        task = self.make_tasks(3)[0]
+        message = self.complete(task).data["message"]
+        self.assertTrue(message["text"])
+        self.assertEqual(message["source"], "template")
+        self.assertEqual(MotivationLog.objects.filter(owner=self.user).count(), 1)
+
+    def test_repeat_completion_has_no_new_message(self):
+        task = self.make_tasks(3)[0]
+        self.complete(task)
+        second = self.complete(task)
+        self.assertIsNone(second.data["message"])
+        self.assertEqual(MotivationLog.objects.count(), 1)
+
+    def test_undo_has_no_message(self):
+        task = self.make_tasks(3)[0]
+        self.complete(task)
+        response = self.client.post(f"/api/tasks/{task.id}/undo/", {}, format="json")
+        self.assertIsNone(response.data["message"])
+        self.assertEqual(MotivationLog.objects.count(), 1)
+
+    def test_milestone_message_mentions_the_milestone(self):
+        tasks = self.make_tasks(8)
+        self.complete(tasks[0])
+        second = self.complete(tasks[1])  # 25%: new stage
+        self.assertTrue(second.data["milestone_changed"])
+        self.assertIn("Building Momentum", second.data["message"]["text"])
+
+    def test_finishing_a_project_message_mentions_it(self):
+        task = self.make_tasks(1)[0]
+        message = self.complete(task).data["message"]
+        self.assertIn("Becoming Articulate", message["text"])
+
+    def test_pick_avoids_recent_messages(self):
+        rng = random.Random(1)
+        self.assertEqual(pick(["a", "b", "c"], {"a", "b"}, rng, {}), "c")
+        # If everything is recent, it still returns something.
+        self.assertIn(pick(["a", "b"], {"a", "b"}, rng, {}), ("a", "b"))
+
+    def test_ai_message_is_used_when_enabled(self):
+        task = self.make_tasks(3)[0]
+        with override_settings(AI_MESSAGES_ENABLED=True, ANTHROPIC_API_KEY="test"):
+            with patch(
+                "tracker.motivation.generate_ai_message", return_value="You are doing great."
+            ) as fake:
+                message = self.complete(task).data["message"]
+        fake.assert_called_once()
+        self.assertEqual(message, {"text": "You are doing great.", "source": "ai"})
+
+    def test_ai_failure_falls_back_to_templates(self):
+        task = self.make_tasks(3)[0]
+        with override_settings(AI_MESSAGES_ENABLED=True, ANTHROPIC_API_KEY="test"):
+            with patch("tracker.motivation.generate_ai_message", return_value=None):
+                response = self.complete(task)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["message"]["source"], "template")
+
+    def test_ai_is_not_called_when_disabled(self):
+        task = self.make_tasks(3)[0]
+        with override_settings(AI_MESSAGES_ENABLED=False, ANTHROPIC_API_KEY="test"):
+            with patch("tracker.motivation.generate_ai_message") as fake:
+                self.complete(task)
+        fake.assert_not_called()
+
+    def test_clean_ai_text(self):
+        self.assertEqual(clean_ai_text('  "Nice work."\nExtra line'), "Nice work.")
+        self.assertIsNone(clean_ai_text(""))
+        self.assertIsNone(clean_ai_text("x" * 500))
+
+    def test_streak_counts_consecutive_days(self):
+        tasks = self.make_tasks(3)
+        for offset, task in enumerate(tasks):
+            CompletionRecord.objects.create(
+                task=task, completion_date=TODAY - timedelta(days=offset)
+            )
+        self.assertEqual(current_streak(self.user, TODAY), 3)
+
+    def test_streak_resets_after_a_gap(self):
+        a, b = self.make_tasks(2)
+        CompletionRecord.objects.create(task=a, completion_date=TODAY - timedelta(days=3))
+        CompletionRecord.objects.create(task=b, completion_date=TODAY)
+        self.assertEqual(current_streak(self.user, TODAY), 1)
+
+    def test_streak_survives_until_today_is_done(self):
+        task = self.make_tasks(1)[0]
+        CompletionRecord.objects.create(task=task, completion_date=TODAY - timedelta(days=1))
+        self.assertEqual(current_streak(self.user, TODAY), 1)
+        self.assertEqual(current_streak(self.user, TODAY + timedelta(days=2)), 0)
+
+    def test_streak_ignores_undone_completions(self):
+        task = self.make_tasks(1)[0]
+        CompletionRecord.objects.create(
+            task=task, completion_date=TODAY, undone_at=timezone.now()
+        )
+        self.assertEqual(current_streak(self.user, TODAY), 0)
+
+    def test_today_endpoint_includes_a_dashboard_message(self):
+        self.make_tasks(2)
+        response = self.client.get("/api/today/?date=2026-11-26")
+        self.assertTrue(response.data["motivation"])
+
+    def test_every_template_formats_cleanly(self):
+        # Catches typos such as {projct} before a user ever sees an error.
+        ctx = {"project": "P", "percent": 50, "streak": 3, "milestone": "M"}
+        for name, pool in TEMPLATES.items():
+            for template in pool:
+                text = template.format(**ctx)
+                self.assertTrue(text, f"empty message in {name}")
+                self.assertLess(len(text), 160, f"too long in {name}")

@@ -144,3 +144,14 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
 }
+
+# ---------- Optional AI messages (OFF by default) ----------
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv(BASE_DIR / ".env")  # reads backend/.env if it exists
+
+AI_MESSAGES_ENABLED = os.getenv("AI_MESSAGES_ENABLED", "false").lower() == "true"
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")

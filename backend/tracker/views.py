@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from .milestone_templates import create_milestones
 from .models import Project, Task
+from .motivation import completion_message, dashboard_message
 from .serializers import ProjectSerializer, TaskSerializer
 from .services import (
     complete_task,
@@ -19,8 +20,9 @@ from .services import (
     undo_task,
 )
 
-# Create your views here.
+
 def read_date(source, name, required=True):
+    """Read a YYYY-MM-DD date from query params or a request body."""
     raw = source.get(name)
     if not raw:
         if required:
@@ -34,10 +36,12 @@ def read_date(source, name, required=True):
         raise ValidationError({name: "Enter a valid date in YYYY-MM-DD format."})
     return value
 
+
 class ProjectViewSet(viewsets.ModelViewSet):
     serializer_class = ProjectSerializer
 
     def get_queryset(self):
+        # Only ever the current user's projects.
         queryset = Project.objects.filter(owner=self.request.user)
         status = self.request.query_params.get("status")
         if status:
@@ -45,6 +49,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
         return queryset
 
     def perform_create(self, serializer):
+        # All-or-nothing: the project and its milestones are saved together.
         with transaction.atomic():
             project = serializer.save(owner=self.request.user)
             create_milestones(project)
@@ -52,7 +57,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def reorder_tasks(self, request, pk=None):
         """Body: {"order": [task ids, in the new order]}"""
-        project = self.get_object() 
+        project = self.get_object()  # 404 if it isn't yours
         order = request.data.get("order")
 
         if not isinstance(order, list) or not all(type(i) is int for i in order):
@@ -70,6 +75,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
             tasks[task_id].updated_at = now
 
         with transaction.atomic():
+            # One query that updates every row (save() would be one per task).
             Task.objects.bulk_update(tasks.values(), ["position", "updated_at"])
 
         context = self.get_serializer_context()
@@ -98,11 +104,13 @@ class TaskViewSet(viewsets.ModelViewSet):
         if params.get("date_to"):
             queryset = queryset.filter(scheduled_date__lte=read_date(params, "date_to"))
 
+        # When browsing by date, show a calendar order.
         if any(params.get(key) for key in ("date", "date_from", "date_to")):
             queryset = queryset.order_by("scheduled_date", "project_id", "position", "id")
         return queryset
 
     def _result(self, task, changed, milestone_before):
+        """Everything React needs to update the screen in one response."""
         context = self.get_serializer_context()
         after = progress_snapshot(task.project)["current_milestone"]
         return {
@@ -111,6 +119,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             "changed": changed,
             "milestone_changed": getattr(milestone_before, "id", None)
             != getattr(after, "id", None),
+            "message": None,  # filled in only when a completion is newly created
         }
 
     @action(detail=True, methods=["post"])
@@ -123,7 +132,17 @@ class TaskViewSet(viewsets.ModelViewSet):
             _, created = complete_task(task, local_date, notes)
         except ValueError as error:
             raise ValidationError(str(error))
-        return Response(self._result(task, created, before))
+
+        result = self._result(task, created, before)
+        if created:
+            result["message"] = completion_message(
+                request.user,
+                task,
+                result["project"]["progress"],
+                result["milestone_changed"],
+                local_date,
+            )
+        return Response(result)
 
     @action(detail=True, methods=["post"])
     def undo(self, request, pk=None):
@@ -134,10 +153,13 @@ class TaskViewSet(viewsets.ModelViewSet):
 
 
 class TodayView(APIView):
+    """Everything the dashboard needs for one calendar day."""
+
     def get(self, request):
         day = read_date(request.query_params, "date", required=False) or timezone.localdate()
         context = {"request": request}
 
+        # Only active tasks inside active projects count.
         tasks = (
             Task.objects.filter(
                 project__owner=request.user,
@@ -154,6 +176,13 @@ class TodayView(APIView):
         completed_count = sum(1 for task in todays if task.done)
         total = len(todays)
 
+        daily = {
+            "total": total,
+            "completed": completed_count,
+            "remaining": total - completed_count,
+            "percentage": completed_count * 100 // total if total else 0,
+        }
+
         grouped = []
         for _, group in groupby(todays, key=lambda task: task.project_id):
             group = list(group)
@@ -163,6 +192,7 @@ class TodayView(APIView):
                 "tasks": TaskSerializer(group, many=True, context=context).data,
             })
 
+        # Missed tasks are NEVER auto-completed. They are just listed.
         overdue = tasks.filter(scheduled_date__lt=day, done=False).order_by(
             "scheduled_date", "project_id", "position"
         )
@@ -172,12 +202,8 @@ class TodayView(APIView):
 
         return Response({
             "date": day,
-            "daily": {
-                "total": total,
-                "completed": completed_count,
-                "remaining": total - completed_count,
-                "percentage": completed_count * 100 // total if total else 0,
-            },
+            "daily": daily,
+            "motivation": dashboard_message(request.user, day, daily),
             "projects": grouped,
             "overdue": TaskSerializer(overdue, many=True, context=context).data,
             "upcoming": TaskSerializer(upcoming, many=True, context=context).data,

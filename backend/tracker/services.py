@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
@@ -6,6 +8,10 @@ from .models import CompletionRecord, Project, Task
 
 
 def has_active_completion():
+    """
+    A reusable database condition: 'this task has a completion record
+    that has not been undone'. Use it as: Task.objects.filter(has_active_completion())
+    """
     return Exists(
         CompletionRecord.objects.filter(
             task=OuterRef("pk"), undone_at__isnull=True
@@ -37,8 +43,6 @@ def progress_snapshot(project):
     )
 
     # Position of the current stage in the ordered list (0 = first stage).
-    # Milestones are sorted by threshold, so "how many are reached" minus one
-    # is the index of the current one.
     stage_count = milestones.count()
     reached = milestones.filter(threshold_percentage__lte=percentage).count()
     stage_index = max(reached - 1, 0)
@@ -55,6 +59,10 @@ def progress_snapshot(project):
 
 
 def complete_task(task, local_date, notes=""):
+    """
+    Mark a task done. Returns (record, created).
+    Safe to call twice: the second call returns the existing record.
+    """
     if task.status != Task.Status.ACTIVE:
         raise ValueError("Cancelled tasks cannot be completed.")
     if task.project.status != Project.Status.ACTIVE:
@@ -76,9 +84,35 @@ def complete_task(task, local_date, notes=""):
 
 
 def undo_task(task):
+    """
+    Undo a completion WITHOUT deleting it: stamp `undone_at`.
+    Returns the record, or None if the task wasn't completed.
+    """
     record = task.completions.filter(undone_at__isnull=True).first()
     if record is None:
         return None
     record.undone_at = timezone.now()
     record.save(update_fields=["undone_at"])
     return record
+
+
+def current_streak(user, today):
+    """
+    Consecutive days (ending today, or yesterday if you haven't done anything
+    yet today) on which the user has at least one ACTIVE completion.
+    Uses completion_date, the day the user actually showed up.
+    """
+    days = set(
+        CompletionRecord.objects.filter(
+            task__project__owner=user, undone_at__isnull=True
+        )
+        .values_list("completion_date", flat=True)
+        .distinct()
+    )
+    # A streak is not broken just because today isn't finished yet.
+    day = today if today in days else today - timedelta(days=1)
+    streak = 0
+    while day in days:
+        streak += 1
+        day -= timedelta(days=1)
+    return streak
