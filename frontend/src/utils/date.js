@@ -39,3 +39,20 @@ export function greeting(date = new Date()) {
   if (hour < 18) return "Good afternoon";
   return "Good evening";
 }
+
+// Full timestamps arrive from Django in UTC ("2026-11-27T01:30:00Z").
+// new Date() converts them, so they display in the user's LOCAL time.
+export function formatTimestampDate(isoTimestamp) {
+  return new Date(isoTimestamp).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+export function formatTimestampTime(isoTimestamp) {
+  return new Date(isoTimestamp).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}

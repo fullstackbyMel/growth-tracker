@@ -1,0 +1,67 @@
+.history-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+/* A grid child may not shrink below its content unless min-width is 0.
+   Without this, ResponsiveContainer can refuse to get narrower on phones. */
+.chart-card {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.chart-grid + .chart-card {
+  margin-bottom: 0;
+}
+
+.chart-title {
+  font-size: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.chart-caption {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.timeline-item {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.timeline-icon {
+  font-size: 1.8rem;
+  line-height: 1;
+}
+
+.timeline-title {
+  font-weight: 600;
+}
+
+.timeline-meta {
+  font-size: 0.85rem;
+}
+
+@media (max-width: 900px) {
+  .chart-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

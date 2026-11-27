@@ -44,7 +44,7 @@
   flex-shrink: 0;
 }
 
-.icon-btn {
+/* .icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -81,7 +81,7 @@
   padding: 0.3rem 0.65rem;
   font-size: 0.8rem;
   border-radius: 10px;
-}
+} */
 
 /* ---------- Reschedule control ---------- */
 .reschedule {
@@ -189,4 +189,11 @@
 
 .check-btn:focus-visible {
   outline: 3px solid var(--primary-soft);
+}
+
+@media (pointer: coarse) {
+  .check-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
 }

@@ -734,3 +734,166 @@ class AchievementTests(ApiTestCase):
         valid = set(Achievement.Type.values)
         for type_, *_rest in GLOBAL_CATALOG:
             self.assertIn(type_, valid)
+
+
+from django.test import SimpleTestCase
+
+from .history import add_months, longest_streak, week_start
+
+
+class HistoryHelperTests(SimpleTestCase):
+    def test_week_starts_on_monday(self):
+        self.assertEqual(week_start(date(2026, 11, 26)), date(2026, 11, 23))  # a Thursday
+        self.assertEqual(week_start(date(2026, 11, 23)), date(2026, 11, 23))  # a Monday
+        self.assertEqual(week_start(date(2026, 11, 29)), date(2026, 11, 23))  # a Sunday
+
+    def test_add_months_crosses_year_boundaries(self):
+        self.assertEqual(add_months(date(2026, 11, 1), -11), date(2025, 12, 1))
+        self.assertEqual(add_months(date(2026, 1, 1), -2), date(2025, 11, 1))
+        self.assertEqual(add_months(date(2026, 11, 1), 2), date(2027, 1, 1))
+
+    def test_longest_streak(self):
+        self.assertEqual(longest_streak(set()), 0)
+        days = {date(2026, 1, 1), date(2026, 1, 2), date(2026, 1, 5)}
+        self.assertEqual(longest_streak(days), 2)
+
+
+class HistoryTests(ApiTestCase):
+    def history(self, day="2026-11-26"):
+        return self.client.get(f"/api/history/?date={day}").json()
+
+    def record(self, task, day, **extra):
+        return CompletionRecord.objects.create(task=task, completion_date=day, **extra)
+
+    def test_daily_counts_are_zero_filled(self):
+        tasks = self.make_tasks(3)
+        self.record(tasks[0], TODAY)
+        self.record(tasks[1], TODAY)
+        self.record(tasks[2], TODAY - timedelta(days=2))
+        daily = self.history()["daily"]
+        self.assertEqual(len(daily), 30)
+        self.assertEqual(daily[0]["date"], "2026-10-28")
+        self.assertEqual(daily[-1], {"date": "2026-11-26", "count": 2})
+        self.assertEqual(daily[-2]["count"], 0)
+        self.assertEqual(daily[-3]["count"], 1)
+
+    def test_undone_completions_are_not_counted(self):
+        task = self.make_tasks(1)[0]
+        self.record(task, TODAY, undone_at=timezone.now())
+        data = self.history()
+        self.assertEqual(data["daily"][-1]["count"], 0)
+        self.assertEqual(data["summary"]["total_completed"], 0)
+
+    def test_weekly_completed_and_rate(self):
+        this_week = self.make_tasks(4, day=TODAY)
+        self.make_tasks(1, day=TOMORROW)  # in the future: not planned-and-missed yet
+        last_week = self.make_tasks(1, day=date(2026, 11, 17))[0]
+        for task in this_week[:3]:
+            self.record(task, TODAY)
+        self.record(last_week, date(2026, 11, 18))
+
+        weekly = self.history()["weekly"]
+        self.assertEqual(len(weekly), 12)
+        current, previous = weekly[-1], weekly[-2]
+        self.assertEqual(current["week_start"], "2026-11-23")
+        self.assertEqual(
+            (current["completed"], current["planned"], current["planned_done"], current["rate"]),
+            (3, 4, 3, 75),
+        )
+        self.assertEqual((previous["week_start"], previous["rate"]), ("2026-11-16", 100))
+
+    def test_rate_is_none_when_nothing_was_planned(self):
+        weekly = self.history()["weekly"]
+        self.assertTrue(all(week["rate"] is None for week in weekly))
+
+    def test_monthly_buckets(self):
+        tasks = self.make_tasks(2)
+        self.record(tasks[0], TODAY)
+        self.record(tasks[1], date(2026, 10, 15))
+        monthly = self.history()["monthly"]
+        self.assertEqual(len(monthly), 6)
+        self.assertEqual(monthly[0]["month_start"], "2026-06-01")
+        self.assertEqual(monthly[-1]["month_start"], "2026-11-01")
+        self.assertEqual((monthly[-2]["completed"], monthly[-1]["completed"]), (1, 1))
+
+    def test_project_progress_matches_the_live_percentage(self):
+        tasks = self.make_tasks(4)
+        self.record(tasks[0], TODAY - timedelta(days=10))
+        self.record(tasks[1], TODAY)
+        data = self.history()["project_progress"]
+        points = data["projects"][0]["points"]
+
+        live = self.client.get(f"/api/projects/{self.project.id}/").data["progress"]
+        self.assertEqual(points[-1], live["percentage"])
+        self.assertEqual(points[-3:], [0, 25, 50])
+        self.assertEqual(len(points), len(data["checkpoints"]))
+        self.assertEqual(data["checkpoints"][-1], "2026-11-26")
+
+    def test_cancelled_tasks_do_not_count_toward_project_progress(self):
+        tasks = self.make_tasks(2)
+        self.record(tasks[0], TODAY)
+        self.record(tasks[1], TODAY)
+        tasks[1].status = Task.Status.CANCELLED
+        tasks[1].save()
+        data = self.history()
+        self.assertEqual(data["project_progress"]["projects"][0]["points"][-1], 100)
+        # ...but the work you did is still part of your history.
+        self.assertEqual(data["summary"]["total_completed"], 2)
+
+    def test_archived_and_empty_projects_are_left_out(self):
+        self.make_tasks(1)
+        Project.objects.create(owner=self.user, title="Empty")
+        archived = Project.objects.create(
+            owner=self.user, title="Old", status=Project.Status.ARCHIVED
+        )
+        self.make_tasks(1, project=archived)
+        ids = [p["id"] for p in self.history()["project_progress"]["projects"]]
+        self.assertEqual(ids, [self.project.id])
+
+    def test_summary_streaks(self):
+        tasks = self.make_tasks(5)
+        days = [
+            TODAY,
+            TODAY - timedelta(days=1),
+            TODAY - timedelta(days=2),
+            TODAY - timedelta(days=10),
+            TODAY - timedelta(days=11),
+        ]
+        for task, day in zip(tasks, days):
+            self.record(task, day)
+        summary = self.history()["summary"]
+        self.assertEqual(summary["current_streak"], 3)
+        self.assertEqual(summary["longest_streak"], 3)
+        self.assertEqual(summary["active_days"], 5)
+
+    def test_recent_lists_newest_first_with_project_info(self):
+        a, b = self.make_tasks(2)
+        self.record(a, TODAY - timedelta(days=1))
+        self.record(b, TODAY)
+        recent = self.history()["recent"]
+        self.assertEqual([r["task_title"] for r in recent], ["Task 2", "Task 1"])
+        self.assertEqual(recent[0]["project_title"], "Becoming Articulate")
+
+    def test_milestone_timeline_lists_only_project_achievements(self):
+        for task in self.make_tasks(2):
+            self.client.post(
+                f"/api/tasks/{task.id}/complete/", {"date": "2026-11-26"}, format="json"
+            )
+        types = {m["achievement_type"] for m in self.history()["milestones"]}
+        self.assertIn("project_completed", types)
+        self.assertNotIn("first_task", types)
+
+    def test_history_is_private(self):
+        theirs = Project.objects.create(owner=self.other, title="Theirs")
+        task = Task.objects.create(
+            project=theirs, title="X", scheduled_date=TODAY, position=1
+        )
+        self.record(task, TODAY)
+        data = self.history()
+        self.assertEqual(data["summary"]["total_completed"], 0)
+        self.assertEqual(data["recent"], [])
+        self.assertEqual(data["project_progress"]["projects"], [])
+
+    def test_invalid_date_is_rejected(self):
+        response = self.client.get("/api/history/?date=2026-02-31")
+        self.assertEqual(response.status_code, 400)

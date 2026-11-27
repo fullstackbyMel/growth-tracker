@@ -35,7 +35,7 @@
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #5a52e6;
+  background: #4a42d4;
 }
 
 .btn-danger {
@@ -169,4 +169,80 @@
   .field-row {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- Focus (accessibility) ---------- */
+/* !important is deliberate: older component rules used a faint ring that
+   would otherwise win. A visible focus indicator must never be overridden. */
+:focus-visible {
+  outline: 3px solid var(--primary) !important;
+  outline-offset: 2px !important;
+}
+
+/* On the dark toast, a white ring is the visible one. */
+.toast :focus-visible {
+  outline-color: #fff !important;
+}
+
+/* <main> is focused by script after navigation; it isn't interactive. */
+.content:focus-visible {
+  outline: none !important;
+}
+
+/* ---------- Small buttons (moved here from tasks.css) ---------- */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.icon-btn.danger:hover:not(:disabled) {
+  background: #fdecea;
+  color: #b42318;
+}
+
+.btn-small {
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8rem;
+  border-radius: 10px;
+}
+
+/* ---------- Touch screens: bigger tap targets ---------- */
+@media (pointer: coarse) {
+  .icon-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .btn-small {
+    min-height: 2.5rem;
+  }
+}
+
+/* ---------- Error fallback ---------- */
+.error-card {
+  max-width: 520px;
+  margin: 2rem auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
 }

@@ -1,18 +1,18 @@
 import { useEffect, useState } from "react";
 import { Lock } from "lucide-react";
 import { getAchievements } from "../api/tracker";
-import { localDateString } from "../utils/date";
+import { formatTimestampDate, localDateString } from "../utils/date";
 import ProgressBar from "../components/ProgressBar";
 import "./Achievements.css";
 
-// date_earned is a full timestamp (UTC); new Date() shows it in YOUR local time.
-function earnedDate(iso) {
-  return new Date(iso).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
+// // date_earned is a full timestamp (UTC); new Date() shows it in YOUR local time.
+// function formatTimestampDate(iso) {
+//   return new Date(iso).toLocaleDateString(undefined, {
+//     month: "short",
+//     day: "numeric",
+//     year: "numeric",
+//   });
+// }
 
 function Achievements() {
   const [data, setData] = useState(null);

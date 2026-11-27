@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { getProjects, getToday } from "../api/tracker";
-import { formatLongDate, greeting, localDateString } from "../utils/date";
+// import { formatLongDate, greeting, localDateString } from "../utils/date";
 import useCompletion from "../hooks/useCompletion";
 import CompletionToast from "../components/CompletionToast";
 import ProgressBar from "../components/ProgressBar";
@@ -9,6 +9,8 @@ import ProjectCard from "../components/ProjectCard";
 import RescheduleControl from "../components/RescheduleControl";
 import TaskRow from "../components/TaskRow";
 import "./Dashboard.css";
+import { formatLongDate, localDateString } from "../utils/date";
+import Greeting from "../components/Greeting";
 
 function Dashboard() {
   const [todayData, setTodayData] = useState(null);
@@ -63,7 +65,8 @@ function Dashboard() {
   return (
     <div>
       <header className="page-header">
-        <h1>{greeting()}! 👋</h1>
+        {/* <h1>{greeting()}! 👋</h1> */}
+        <Greeting />
         <p className="muted">{formatLongDate()}</p>
       </header>
 

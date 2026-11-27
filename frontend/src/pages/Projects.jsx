@@ -47,12 +47,12 @@ function Projects() {
         </Link>
       </header>
 
-      <div className="filter-tabs" role="tablist" aria-label="Filter projects by status">
+            <div className="filter-tabs" role="group" aria-label="Filter projects by status">
         {FILTERS.map(({ value, label }) => (
           <button
             key={value}
-            role="tab"
-            aria-selected={filter === value}
+            type="button"
+            aria-pressed={filter === value}
             className={`filter-tab ${filter === value ? "selected" : ""}`}
             onClick={() => setFilter(value)}
           >

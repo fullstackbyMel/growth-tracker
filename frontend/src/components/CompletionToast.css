@@ -22,7 +22,7 @@
 }
 
 .toast.milestone {
-  background: linear-gradient(135deg, var(--primary), #8f7bff);
+  background: linear-gradient(135deg, var(--primary), #6f5fe6);
 }
 
 .toast.error {

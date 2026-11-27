@@ -56,3 +56,9 @@ export const undoTask = (id) =>
 // `date` is the user's LOCAL date, used for the streak calculation.
 export const getAchievements = (date) =>
   client.get("/achievements/", { params: { date } }).then((res) => res.data);
+
+
+// ---------- History ----------
+// `date` is the user's LOCAL date, which anchors "the last 30 days" etc.
+export const getHistory = (date) =>
+  client.get("/history/", { params: { date } }).then((res) => res.data);
