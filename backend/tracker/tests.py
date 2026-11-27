@@ -301,3 +301,116 @@ class TaskManagementTests(ApiTestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400)
+
+class CompletionRulesTests(ApiTestCase):
+    def complete(self, task, day="2026-11-26", **extra):
+        return self.client.post(
+            f"/api/tasks/{task.id}/complete/", {"date": day, **extra}, format="json"
+        )
+
+    def undo(self, task):
+        return self.client.post(f"/api/tasks/{task.id}/undo/", {}, format="json")
+
+    def test_cannot_complete_task_in_paused_project(self):
+        task = self.make_tasks(1)[0]
+        self.project.status = Project.Status.PAUSED
+        self.project.save()
+        self.assertEqual(self.complete(task).status_code, 400)
+        self.assertFalse(CompletionRecord.objects.filter(task=task).exists())
+
+    def test_can_undo_after_project_is_paused(self):
+        task = self.make_tasks(1)[0]
+        self.complete(task)
+        self.project.status = Project.Status.PAUSED
+        self.project.save()
+        response = self.undo(task)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["changed"])
+
+    def test_completion_date_is_the_date_the_browser_sent(self):
+        # Finishing tomorrow's task today records TODAY as the completion date.
+        task = self.make_tasks(1, day=TOMORROW)[0]
+        self.complete(task, "2026-11-26")
+        record = CompletionRecord.objects.get(task=task)
+        self.assertEqual(record.completion_date, TODAY)
+        task.refresh_from_db()
+        self.assertEqual(task.scheduled_date, TOMORROW)
+
+    def test_completed_overdue_task_leaves_the_overdue_list(self):
+        missed = self.make_tasks(1, day=YESTERDAY)[0]
+        before = self.client.get("/api/today/?date=2026-11-26")
+        self.assertEqual(len(before.data["overdue"]), 1)
+
+        self.complete(missed)
+        after = self.client.get("/api/today/?date=2026-11-26")
+        self.assertEqual(len(after.data["overdue"]), 0)
+
+    def test_daily_progress_follows_complete_and_undo(self):
+        tasks = self.make_tasks(2)
+        self.complete(tasks[0])
+        daily = self.client.get("/api/today/?date=2026-11-26").data["daily"]
+        self.assertEqual(
+            (daily["completed"], daily["remaining"], daily["percentage"]), (1, 1, 50)
+        )
+
+        self.undo(tasks[0])
+        daily = self.client.get("/api/today/?date=2026-11-26").data["daily"]
+        self.assertEqual(
+            (daily["completed"], daily["remaining"], daily["percentage"]), (0, 2, 0)
+        )
+
+    def test_milestone_changed_flag(self):
+        # Generic milestones sit at 0 / 25 / 50 / 75 / 100 percent.
+        tasks = self.make_tasks(8)
+        first = self.complete(tasks[0])   # 12%: still the first milestone
+        second = self.complete(tasks[1])  # 25%: crosses a milestone
+        self.assertFalse(first.data["milestone_changed"])
+        self.assertTrue(second.data["milestone_changed"])
+        milestone = second.data["project"]["progress"]["current_milestone"]
+        self.assertEqual(milestone["threshold_percentage"], 25)
+
+    def test_null_notes_do_not_crash(self):
+        task = self.make_tasks(1)[0]
+        response = self.complete(task, notes=None)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(CompletionRecord.objects.get(task=task).notes, "")
+
+class StageTests(ApiTestCase):
+    def make_speaking_project(self):
+        response = self.client.post(
+            "/api/projects/",
+            {"title": "Speaking", "visual_theme": "speaking"},
+            format="json",
+        )
+        return Project.objects.get(id=response.data["id"])
+
+    def test_stage_index_and_count(self):
+        project = self.make_speaking_project()
+        tasks = self.make_tasks(20, project=project)
+        self.complete_via_orm(tasks[:9])  # 45% -> thresholds 0, 20, 40 reached
+        progress = self.client.get(f"/api/projects/{project.id}/").data["progress"]
+        self.assertEqual(progress["stage_index"], 2)
+        self.assertEqual(progress["stage_count"], 6)
+
+    def test_last_stage_only_at_one_hundred_percent(self):
+        project = self.make_speaking_project()
+        tasks = self.make_tasks(10, project=project)
+        self.complete_via_orm(tasks[:9])  # 90%
+        progress = self.client.get(f"/api/projects/{project.id}/").data["progress"]
+        self.assertEqual(progress["stage_index"], 4)
+        self.complete_via_orm(tasks[9:])  # 100%
+        progress = self.client.get(f"/api/projects/{project.id}/").data["progress"]
+        self.assertEqual(progress["stage_index"], 5)
+
+    def test_project_without_milestones_is_safe(self):
+        bare = Project.objects.create(owner=self.user, title="Bare")
+        progress = self.client.get(f"/api/projects/{bare.id}/").data["progress"]
+        self.assertEqual(progress["stage_count"], 0)
+        self.assertEqual(progress["stage_index"], 0)
+        self.assertIsNone(progress["current_milestone"])
+
+    def test_project_includes_its_milestones_in_order(self):
+        project = self.make_speaking_project()
+        data = self.client.get(f"/api/projects/{project.id}/").data
+        thresholds = [m["threshold_percentage"] for m in data["milestones"]]
+        self.assertEqual(thresholds, [0, 20, 40, 60, 80, 100])

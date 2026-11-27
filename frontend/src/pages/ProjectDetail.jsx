@@ -9,6 +9,9 @@ import {
   reorderTasks, updateProject, updateTask,
 } from "../api/tracker";
 import { formatLongDate, localDateString, parseLocalDate } from "../utils/date";
+import useCompletion from "../hooks/useCompletion";
+import CompletionToast from "../components/CompletionToast";
+import MilestoneVisual from "../components/MilestoneVisual";
 import ProgressBar from "../components/ProgressBar";
 import TaskForm from "../components/TaskForm";
 import TaskRow from "../components/TaskRow";
@@ -61,6 +64,9 @@ function ProjectDetail() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Hooks must ALL run on every render, so this goes above the early returns.
+  const completion = useCompletion(refresh);
 
   // ---------- Project actions ----------
   async function changeStatus(status) {
@@ -238,10 +244,20 @@ function ProjectDetail() {
       <section className="card detail-progress">
         {milestone && (
           <div className="detail-milestone">
-            <span className="detail-milestone-icon" aria-hidden="true">{milestone.icon}</span>
+            <MilestoneVisual
+              theme={project.visual_theme}
+              stageIndex={progress.stage_index}
+              stageCount={progress.stage_count}
+              title={milestone.title}
+              fallbackIcon={project.icon}
+              size={120}
+            />
             <div>
               <p className="milestone">{milestone.title}</p>
               <p className="muted">{milestone.description}</p>
+              <p className="muted">
+                Stage {progress.stage_index + 1} of {progress.stage_count}
+              </p>
             </div>
           </div>
         )}
@@ -251,6 +267,38 @@ function ProjectDetail() {
           {next && ` · Next: ${next.icon} ${next.title} at ${next.threshold_percentage}%`}
         </p>
       </section>
+
+      {project.milestones.length > 0 && (
+        <>
+          <h2 className="section-title">Your journey</h2>
+          <ol className="stage-strip">
+            {project.milestones.map((stage, index) => {
+              const reached = index <= progress.stage_index;
+              return (
+                <li
+                  key={stage.id}
+                  className={`stage ${index === progress.stage_index ? "current" : ""}`}
+                  aria-current={index === progress.stage_index ? "step" : undefined}
+                >
+                  <MilestoneVisual
+                    theme={project.visual_theme}
+                    stageIndex={index}
+                    stageCount={project.milestones.length}
+                    title={stage.title}
+                    fallbackIcon={project.icon}
+                    size={64}
+                    locked={!reached}
+                  />
+                  <span className="stage-title">{stage.title}</span>
+                  <span className="muted stage-threshold">
+                    {reached ? `${stage.threshold_percentage}%` : `🔒 ${stage.threshold_percentage}%`}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
 
       {actionError && <p className="form-error" role="alert">{actionError}</p>}
 
@@ -315,6 +363,8 @@ function ProjectDetail() {
                   showDate
                   showProject={false}
                   showDescription
+                  onToggle={completion.toggle}
+                  pending={completion.pendingId === task.id}
                   actions={renderTaskActions(task, index)}
                 />
               )
@@ -322,6 +372,8 @@ function ProjectDetail() {
           </ul>
         </div>
       )}
+
+      <CompletionToast completion={completion} />
     </div>
   );
 }

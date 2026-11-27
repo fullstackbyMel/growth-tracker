@@ -1,0 +1,84 @@
+.toast-region {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+  z-index: 20;
+  width: min(92vw, 460px);
+  pointer-events: none; /* the empty region must never block clicks */
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: #fff;
+  box-shadow: 0 8px 30px rgba(31, 36, 48, 0.25);
+  animation: toast-in 0.25s ease;
+}
+
+.toast.milestone {
+  background: linear-gradient(135deg, var(--primary), #8f7bff);
+}
+
+.toast.error {
+  background: #b42318;
+}
+
+.toast-message {
+  flex: 1;
+  font-weight: 500;
+}
+
+.toast-btn {
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.18);
+  border: none;
+  border-radius: 10px;
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+}
+
+.toast-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.toast-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.toast-close {
+  display: inline-flex;
+  padding: 0.2rem;
+  background: transparent;
+  border: none;
+  color: #fff;
+  opacity: 0.8;
+  cursor: pointer;
+}
+
+.toast-btn:focus-visible,
+.toast-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* On phones, sit above the bottom navigation bar. */
+@media (max-width: 768px) {
+  .toast-region {
+    bottom: 5.5rem;
+  }
+}

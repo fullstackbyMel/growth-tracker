@@ -117,7 +117,7 @@ class TaskViewSet(viewsets.ModelViewSet):
     def complete(self, request, pk=None):
         task = self.get_object()
         local_date = read_date(request.data, "date")  # the user's local date
-        notes = request.data.get("notes", "")
+        notes = str(request.data.get("notes") or "")[:2000]
         before = progress_snapshot(task.project)["current_milestone"]
         try:
             _, created = complete_task(task, local_date, notes)

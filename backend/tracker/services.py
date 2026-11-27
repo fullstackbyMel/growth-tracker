@@ -2,7 +2,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
-from .models import CompletionRecord, Task
+from .models import CompletionRecord, Project, Task
 
 
 def has_active_completion():
@@ -14,6 +14,11 @@ def has_active_completion():
 
 
 def progress_snapshot(project):
+    """
+    Project progress = completed eligible tasks / eligible tasks.
+    'Eligible' = tasks that are not cancelled.
+    Percentage is rounded DOWN, so 100% only happens at exactly 100%.
+    """
     eligible = project.tasks.filter(status=Task.Status.ACTIVE)
     total = eligible.count()
     completed = eligible.filter(has_active_completion()).count()
@@ -30,18 +35,30 @@ def progress_snapshot(project):
         .order_by("threshold_percentage")
         .first()
     )
+
+    # Position of the current stage in the ordered list (0 = first stage).
+    # Milestones are sorted by threshold, so "how many are reached" minus one
+    # is the index of the current one.
+    stage_count = milestones.count()
+    reached = milestones.filter(threshold_percentage__lte=percentage).count()
+    stage_index = max(reached - 1, 0)
+
     return {
         "total_tasks": total,
         "completed_tasks": completed,
         "percentage": percentage,
         "current_milestone": current,
         "next_milestone": upcoming,
+        "stage_index": stage_index,
+        "stage_count": stage_count,
     }
 
 
 def complete_task(task, local_date, notes=""):
     if task.status != Task.Status.ACTIVE:
         raise ValueError("Cancelled tasks cannot be completed.")
+    if task.project.status != Project.Status.ACTIVE:
+        raise ValueError("Resume the project before completing its tasks.")
 
     existing = task.completions.filter(undone_at__isnull=True).first()
     if existing:
@@ -54,7 +71,7 @@ def complete_task(task, local_date, notes=""):
             )
         return record, True
     except IntegrityError:
-        
+        # Two requests raced; the database constraint stopped the duplicate.
         return task.completions.filter(undone_at__isnull=True).first(), False
 
 

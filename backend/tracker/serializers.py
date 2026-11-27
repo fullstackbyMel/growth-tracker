@@ -17,14 +17,17 @@ class ProjectSerializer(serializers.ModelSerializer):
     visual_theme = serializers.ChoiceField(
         choices=list(MILESTONE_TEMPLATES), default="generic"
     )
+    # Computed on the fly from real task data (never stored).
     progress = serializers.SerializerMethodField()
+    # All stages of this project, ordered by threshold (read-only here).
+    milestones = MilestoneSerializer(many=True, read_only=True)
 
     class Meta:
         model = Project
         fields = [
             "id", "title", "description", "start_date", "target_date",
             "status", "icon", "visual_theme", "created_at", "updated_at",
-            "progress",
+            "progress", "milestones",
         ]
         read_only_fields = ["created_at", "updated_at"]
 
@@ -36,11 +39,15 @@ class ProjectSerializer(serializers.ModelSerializer):
             "total_tasks": snap["total_tasks"],
             "completed_tasks": snap["completed_tasks"],
             "percentage": snap["percentage"],
+            "stage_index": snap["stage_index"],
+            "stage_count": snap["stage_count"],
             "current_milestone": MilestoneSerializer(current).data if current else None,
             "next_milestone": MilestoneSerializer(upcoming).data if upcoming else None,
         }
 
     def validate_status(self, value):
+        # 'completed' must be earned, not typed in. Keeping an
+        # already-completed project completed is fine.
         already = self.instance is not None and self.instance.status == value
         if value == Project.Status.COMPLETED and not already:
             raise serializers.ValidationError(
@@ -49,6 +56,7 @@ class ProjectSerializer(serializers.ModelSerializer):
         return value
 
     def validate_visual_theme(self, value):
+        # Milestones were copied from the theme at creation, so it is locked.
         if self.instance is not None and value != self.instance.visual_theme:
             raise serializers.ValidationError(
                 "The theme cannot be changed after the project is created."
@@ -60,6 +68,7 @@ class ProjectSerializer(serializers.ModelSerializer):
         start = attrs.get("start_date") or (
             instance.start_date if instance else timezone.localdate()
         )
+        # "target_date" in attrs distinguishes "set it to empty" from "not sent".
         if "target_date" in attrs:
             target = attrs["target_date"]
         else:

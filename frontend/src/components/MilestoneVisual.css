@@ -1,0 +1,24 @@
+.mv {
+  display: inline-block;
+  flex-shrink: 0;
+  line-height: 0;
+  animation: mv-pop 0.45s ease;
+}
+
+/* Stages you haven't reached yet */
+.mv.locked {
+  filter: grayscale(1);
+  opacity: 0.35;
+  animation: none;
+}
+
+.mv-fallback {
+  display: inline-block;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+@keyframes mv-pop {
+  from { transform: scale(0.85); opacity: 0.4; }
+  to { transform: none; opacity: 1; }
+}

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import MilestoneVisual from "./MilestoneVisual";
 import ProgressBar from "./ProgressBar";
 
 function ProjectCard({ project }) {
@@ -9,11 +10,17 @@ function ProjectCard({ project }) {
   return (
     <article className="card project-card">
       <header className="project-card-header">
-        <span className="project-icon" aria-hidden="true">
-          {project.icon}
-        </span>
+        <MilestoneVisual
+          theme={project.visual_theme}
+          stageIndex={progress.stage_index}
+          stageCount={progress.stage_count}
+          title={milestone?.title ?? project.title}
+          fallbackIcon={project.icon}
+          size={72}
+        />
         <div>
           <h3>
+            <span aria-hidden="true">{project.icon}</span>{" "}
             <Link to={`/projects/${project.id}`} className="project-link">
               {project.title}
             </Link>
@@ -26,7 +33,11 @@ function ProjectCard({ project }) {
 
       {milestone && (
         <p className="milestone">
-          <span aria-hidden="true">{milestone.icon}</span> {milestone.title}
+          {milestone.title}
+          <span className="muted">
+            {" "}
+            · Stage {progress.stage_index + 1} of {progress.stage_count}
+          </span>
         </p>
       )}
 
@@ -42,7 +53,7 @@ function ProjectCard({ project }) {
 
       {next && (
         <p className="muted project-card-next">
-          Next: {next.icon} {next.title} at {next.threshold_percentage}%
+          Next: {next.title} at {next.threshold_percentage}%
         </p>
       )}
     </article>

@@ -42,3 +42,12 @@ export const reorderTasks = (projectId, order) =>
   client
     .post(`/projects/${projectId}/reorder_tasks/`, { order })
     .then((res) => res.data);
+
+// ---------- Completion ----------
+// `date` is the user's LOCAL date at the moment of the click ("YYYY-MM-DD").
+export const completeTask = (id, date, notes = "") =>
+  client.post(`/tasks/${id}/complete/`, { date, notes }).then((res) => res.data);
+
+// Undo keeps the history: Django stamps `undone_at` instead of deleting.
+export const undoTask = (id) =>
+  client.post(`/tasks/${id}/undo/`, {}).then((res) => res.data);

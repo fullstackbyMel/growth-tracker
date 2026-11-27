@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { getToday } from "../api/tracker";
 import { addDays, formatLongDate, localDateString, parseLocalDate } from "../utils/date";
+import useCompletion from "../hooks/useCompletion";
+import CompletionToast from "../components/CompletionToast";
 import ProgressBar from "../components/ProgressBar";
 import RescheduleControl from "../components/RescheduleControl";
 import TaskRow from "../components/TaskRow";
@@ -14,9 +16,13 @@ function relativeLabel(day, today) {
   return null;
 }
 
-// Phase 8 will add "mark done" buttons here.
-function DayTasks({ data, isToday, onChanged }) {
+function DayTasks({ data, isToday, onChanged, completion }) {
   const { daily, projects, overdue, upcoming } = data;
+
+  const toggleProps = (task) => ({
+    onToggle: completion.toggle,
+    pending: completion.pendingId === task.id,
+  });
   const reschedule = (task) =>
     task.is_completed ? null : <RescheduleControl task={task} onDone={onChanged} />;
 
@@ -29,7 +35,9 @@ function DayTasks({ data, isToday, onChanged }) {
         </p>
         <ProgressBar percentage={daily.percentage} label="Progress for this day" />
         <p className="stat-detail">
-          {daily.completed} completed · {daily.remaining} remaining
+          {daily.total > 0 && daily.remaining === 0
+            ? "🎉 All done for this day!"
+            : `${daily.completed} completed · ${daily.remaining} remaining`}
         </p>
       </section>
 
@@ -46,6 +54,7 @@ function DayTasks({ data, isToday, onChanged }) {
                   task={task}
                   showProject={false}
                   showDescription
+                  {...toggleProps(task)}
                   actions={reschedule(task)}
                 />
               ))}
@@ -64,6 +73,9 @@ function DayTasks({ data, isToday, onChanged }) {
                 {upcoming.map((task) => (
                   <TaskRow key={task.id} task={task} showDate />
                 ))}
+                {/* {upcoming.map((task) => (
+                  <TaskRow key={task.id} task={task} showDate {...toggleProps(task)} />
+                ))} */}
               </ul>
             </>
           )}
@@ -77,7 +89,8 @@ function DayTasks({ data, isToday, onChanged }) {
             {overdue.length} overdue {overdue.length === 1 ? "task" : "tasks"}
           </h3>
           <p className="muted">
-            Missed tasks are never marked done automatically. Pick a new date for each one.
+            Missed tasks are never marked done automatically. Finish one late, or pick a new
+            date for it.
           </p>
           <ul className="task-list">
             {overdue.map((task) => (
@@ -85,6 +98,7 @@ function DayTasks({ data, isToday, onChanged }) {
                 key={task.id}
                 task={task}
                 showDate
+                {...toggleProps(task)}
                 actions={<RescheduleControl task={task} onDone={onChanged} />}
               />
             ))}
@@ -101,6 +115,10 @@ function Today() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+
+  // "Please fetch again": bumping the key re-runs the effect below.
+  const reload = useCallback(() => setReloadKey((key) => key + 1), []);
+  const completion = useCompletion(reload);
 
   useEffect(() => {
     // If `day` changes before this response arrives, `ignore` becomes true
@@ -161,9 +179,12 @@ function Today() {
         <DayTasks
           data={data}
           isToday={day === realToday}
-          onChanged={() => setReloadKey((key) => key + 1)}
+          onChanged={reload}
+          completion={completion}
         />
       )}
+
+      <CompletionToast completion={completion} />
     </div>
   );
 }

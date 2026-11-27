@@ -152,3 +152,41 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Completion check button ---------- */
+.check-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: transform 0.15s, color 0.15s, background 0.15s;
+}
+
+.check-btn:hover:not(:disabled) {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.check-btn.done {
+  color: var(--success);
+}
+
+.check-btn:active:not(:disabled) {
+  transform: scale(0.88);
+}
+
+.check-btn:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.check-btn:focus-visible {
+  outline: 3px solid var(--primary-soft);
+}

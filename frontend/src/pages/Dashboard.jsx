@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { getProjects, getToday } from "../api/tracker";
 import { formatLongDate, greeting, localDateString } from "../utils/date";
+import useCompletion from "../hooks/useCompletion";
+import CompletionToast from "../components/CompletionToast";
 import ProgressBar from "../components/ProgressBar";
 import ProjectCard from "../components/ProjectCard";
 import RescheduleControl from "../components/RescheduleControl";
@@ -28,6 +30,9 @@ function Dashboard() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Hooks must ALL run on every render, so they go ABOVE the early returns below.
+  const completion = useCompletion(load);
+
   useEffect(() => {
     load();
   }, [load]);
@@ -49,6 +54,12 @@ function Dashboard() {
   const { daily, overdue, upcoming } = todayData;
   const hasTasksToday = daily.total > 0;
 
+  // The props that make a row clickable.
+  const toggleProps = (task) => ({
+    onToggle: completion.toggle,
+    pending: completion.pendingId === task.id,
+  });
+
   return (
     <div>
       <header className="page-header">
@@ -65,7 +76,9 @@ function Dashboard() {
           </p>
           <ProgressBar percentage={daily.percentage} label="Today's progress" />
           <p className="stat-detail">
-            {daily.completed} completed · {daily.remaining} remaining
+            {hasTasksToday && daily.remaining === 0
+              ? "🎉 All done for today!"
+              : `${daily.completed} completed · ${daily.remaining} remaining`}
           </p>
         </div>
 
@@ -94,7 +107,12 @@ function Dashboard() {
             </h3>
             <ul className="task-list">
               {group.tasks.map((task) => (
-                <TaskRow key={task.id} task={task} showProject={false} />
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  showProject={false}
+                  {...toggleProps(task)}
+                />
               ))}
             </ul>
           </div>
@@ -105,12 +123,15 @@ function Dashboard() {
           {upcoming.length > 0 && (
             <>
               <p className="muted" style={{ margin: "0.75rem 0 0.25rem" }}>
-                Coming up:
+                Coming up (open the Today page to work ahead):
               </p>
               <ul className="task-list">
                 {upcoming.map((task) => (
                   <TaskRow key={task.id} task={task} showDate />
                 ))}
+                {/* {upcoming.map((task) => (
+                  <TaskRow key={task.id} task={task} showDate {...toggleProps(task)} />
+                ))} */}
               </ul>
             </>
           )}
@@ -124,7 +145,8 @@ function Dashboard() {
             {overdue.length === 1 ? "task" : "tasks"}
           </h3>
           <p className="muted">
-            Missed tasks are never marked done automatically. Pick a new date for each one.
+            Missed tasks are never marked done automatically. Finish one late, or pick a new
+            date for it.
           </p>
           <ul className="task-list">
             {overdue.map((task) => (
@@ -132,6 +154,7 @@ function Dashboard() {
                 key={task.id}
                 task={task}
                 showDate
+                {...toggleProps(task)}
                 actions={<RescheduleControl task={task} onDone={load} />}
               />
             ))}
@@ -149,6 +172,8 @@ function Dashboard() {
           ))}
         </section>
       )}
+
+      <CompletionToast completion={completion} />
     </div>
   );
 }
