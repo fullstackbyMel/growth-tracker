@@ -14,11 +14,16 @@ function errorMessage(err) {
   return `Something went wrong: ${err.message}`;
 }
 
-// ALL feedback wording lives here. Phase 10 replaces it with
-// contextual motivational messages.
+// Everything the toast shows is built here. The motivational TEXT comes from
+// Django (result.message); React only arranges it.
 function buildFeedback(kind, task, result) {
   const { project } = result;
-  const { percentage, current_milestone: milestone } = project.progress;
+  const {
+    percentage,
+    current_milestone: milestone,
+    stage_index: stageIndex,
+    stage_count: stageCount,
+  } = project.progress;
 
   if (kind === "undo") {
     return {
@@ -33,17 +38,23 @@ function buildFeedback(kind, task, result) {
     return { type: "info", message: "Already marked done." };
   }
 
-  if (result.milestone_changed && milestone) {
-    return {
-      type: "milestone",
-      message: `${milestone.icon} ${milestone.title} reached in ${project.title}!`,
-      undoTask: task,
-    };
-  }
-
   return {
-    type: "success",
-    message: `Done! ${project.title} is now at ${percentage}%.`,
+    type: result.milestone_changed ? "milestone" : "success",
+    // If the server sent no message, fall back to a plain factual one.
+    message: result.message?.text ?? `Done! ${project.title} is now at ${percentage}%.`,
+    source: result.message?.source, // "template" or "ai"
+    source: result.message?.source, // "template" or "ai"
+    achievements: result.achievements ?? [],
+    detail: milestone
+      ? `${project.title} · ${percentage}% · ${milestone.title}`
+      : `${project.title} · ${percentage}%`,
+    visual: {
+      theme: project.visual_theme,
+      stageIndex,
+      stageCount,
+      title: milestone?.title ?? project.title,
+      fallbackIcon: project.icon,
+    },
     undoTask: task,
   };
 }

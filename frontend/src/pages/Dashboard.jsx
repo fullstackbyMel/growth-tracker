@@ -95,7 +95,7 @@ function Dashboard() {
 
       {/* TEMPORARY: replaced by real, contextual messages in Phase 10 */}
       <section className="card motivation">
-        <p>✨ Small steps today, stronger habits tomorrow.</p>
+        <p>✨ {todayData.motivation}</p>
       </section>
 
       <h2 className="section-title">Today's tasks</h2>

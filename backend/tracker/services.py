@@ -58,6 +58,36 @@ def progress_snapshot(project):
     }
 
 
+def finish_project_if_done(project):
+    """
+    ACTIVE project at 100% -> COMPLETED. Only called right after a real
+    completion, so a project is finished by progress and nothing else.
+    """
+    if project.status != Project.Status.ACTIVE:
+        return False
+    snap = progress_snapshot(project)
+    if snap["total_tasks"] == 0 or snap["percentage"] < 100:
+        return False
+    project.status = Project.Status.COMPLETED
+    project.save(update_fields=["status", "updated_at"])
+    return True
+
+
+def reopen_project_if_incomplete(project):
+    """
+    COMPLETED project that is no longer at 100% (a task was undone, added,
+    or restored) -> ACTIVE again.
+    """
+    if project.status != Project.Status.COMPLETED:
+        return False
+    snap = progress_snapshot(project)
+    if snap["total_tasks"] > 0 and snap["percentage"] >= 100:
+        return False
+    project.status = Project.Status.ACTIVE
+    project.save(update_fields=["status", "updated_at"])
+    return True
+
+
 def complete_task(task, local_date, notes=""):
     """
     Mark a task done. Returns (record, created).
@@ -65,22 +95,30 @@ def complete_task(task, local_date, notes=""):
     """
     if task.status != Task.Status.ACTIVE:
         raise ValueError("Cancelled tasks cannot be completed.")
-    if task.project.status != Project.Status.ACTIVE:
-        raise ValueError("Resume the project before completing its tasks.")
 
+    # Already done? Report that, even if the project has since been finished.
     existing = task.completions.filter(undone_at__isnull=True).first()
     if existing:
         return existing, False
+
+    if task.project.status == Project.Status.COMPLETED:
+        raise ValueError(
+            "This project is completed. Reactivate it before completing more tasks."
+        )
+    if task.project.status != Project.Status.ACTIVE:
+        raise ValueError("Resume the project before completing its tasks.")
 
     try:
         with transaction.atomic():
             record = CompletionRecord.objects.create(
                 task=task, completion_date=local_date, notes=notes
             )
-        return record, True
     except IntegrityError:
         # Two requests raced; the database constraint stopped the duplicate.
         return task.completions.filter(undone_at__isnull=True).first(), False
+
+    finish_project_if_done(task.project)
+    return record, True
 
 
 def undo_task(task):
@@ -93,6 +131,7 @@ def undo_task(task):
         return None
     record.undone_at = timezone.now()
     record.save(update_fields=["undone_at"])
+    reopen_project_if_incomplete(task.project)
     return record
 
 

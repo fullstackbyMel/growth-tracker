@@ -51,3 +51,8 @@ export const completeTask = (id, date, notes = "") =>
 // Undo keeps the history: Django stamps `undone_at` instead of deleting.
 export const undoTask = (id) =>
   client.post(`/tasks/${id}/undo/`, {}).then((res) => res.data);
+
+// ---------- Achievements ----------
+// `date` is the user's LOCAL date, used for the streak calculation.
+export const getAchievements = (date) =>
+  client.get("/achievements/", { params: { date } }).then((res) => res.data);

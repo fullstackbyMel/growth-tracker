@@ -82,3 +82,31 @@
     bottom: 5.5rem;
   }
 }
+
+.toast-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.toast-detail {
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
+.toast .mv {
+  flex-shrink: 0;
+}
+
+.toast-achievements {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+}

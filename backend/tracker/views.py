@@ -1,3 +1,4 @@
+import logging
 from itertools import groupby
 
 from django.db import transaction
@@ -9,16 +10,21 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .achievements import evaluate_achievements, locked_entries, total_completed
 from .milestone_templates import create_milestones
-from .models import Project, Task
+from .models import Achievement, Project, Task
 from .motivation import completion_message, dashboard_message
-from .serializers import ProjectSerializer, TaskSerializer
+from .serializers import AchievementSerializer, ProjectSerializer, TaskSerializer
 from .services import (
     complete_task,
+    current_streak,
     has_active_completion,
     progress_snapshot,
+    reopen_project_if_incomplete,
     undo_task,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def read_date(source, name, required=True):
@@ -109,6 +115,20 @@ class TaskViewSet(viewsets.ModelViewSet):
             queryset = queryset.order_by("scheduled_date", "project_id", "position", "id")
         return queryset
 
+    # A finished project goes back to ACTIVE if new work appears in it.
+    def perform_create(self, serializer):
+        task = serializer.save()
+        reopen_project_if_incomplete(task.project)
+
+    def perform_update(self, serializer):
+        task = serializer.save()
+        reopen_project_if_incomplete(task.project)
+
+    def perform_destroy(self, instance):
+        project = instance.project
+        instance.delete()
+        reopen_project_if_incomplete(project)
+
     def _result(self, task, changed, milestone_before):
         """Everything React needs to update the screen in one response."""
         context = self.get_serializer_context()
@@ -120,6 +140,7 @@ class TaskViewSet(viewsets.ModelViewSet):
             "milestone_changed": getattr(milestone_before, "id", None)
             != getattr(after, "id", None),
             "message": None,  # filled in only when a completion is newly created
+            "achievements": [],  # same: only newly earned ones
         }
 
     @action(detail=True, methods=["post"])
@@ -135,13 +156,31 @@ class TaskViewSet(viewsets.ModelViewSet):
 
         result = self._result(task, created, before)
         if created:
-            result["message"] = completion_message(
-                request.user,
-                task,
-                result["project"]["progress"],
-                result["milestone_changed"],
-                local_date,
-            )
+            # The completion is already saved. These extras must NEVER be
+            # able to turn it into an error, so each is isolated and logged.
+            try:
+                result["message"] = completion_message(
+                    request.user,
+                    task,
+                    result["project"]["progress"],
+                    result["milestone_changed"],
+                    local_date,
+                )
+            except Exception:
+                logger.exception("Could not build the motivation message")
+
+            try:
+                earned = evaluate_achievements(
+                    request.user,
+                    task,
+                    result["project"]["progress"],
+                    result["milestone_changed"],
+                    local_date,
+                )
+                result["achievements"] = AchievementSerializer(earned, many=True).data
+            except Exception:
+                logger.exception("Could not evaluate achievements")
+
         return Response(result)
 
     @action(detail=True, methods=["post"])
@@ -159,11 +198,12 @@ class TodayView(APIView):
         day = read_date(request.query_params, "date", required=False) or timezone.localdate()
         context = {"request": request}
 
-        # Only active tasks inside active projects count.
+        # Active tasks in active OR completed projects. Completed projects
+        # stay in, so finishing a project's last task doesn't shrink today's total.
         tasks = (
             Task.objects.filter(
                 project__owner=request.user,
-                project__status=Project.Status.ACTIVE,
+                project__status__in=[Project.Status.ACTIVE, Project.Status.COMPLETED],
                 status=Task.Status.ACTIVE,
             )
             .select_related("project")
@@ -207,4 +247,24 @@ class TodayView(APIView):
             "projects": grouped,
             "overdue": TaskSerializer(overdue, many=True, context=context).data,
             "upcoming": TaskSerializer(upcoming, many=True, context=context).data,
+        })
+
+
+class AchievementsView(APIView):
+    """Earned achievements, locked ones with progress, and two headline stats."""
+
+    def get(self, request):
+        day = read_date(request.query_params, "date", required=False) or timezone.localdate()
+
+        earned = Achievement.objects.filter(owner=request.user).select_related("project")
+        earned_types = set(
+            earned.filter(project__isnull=True).values_list("achievement_type", flat=True)
+        )
+        total = total_completed(request.user)
+        streak = current_streak(request.user, day)
+
+        return Response({
+            "stats": {"tasks_completed": total, "current_streak": streak},
+            "earned": AchievementSerializer(earned, many=True).data,
+            "locked": locked_entries(earned_types, total, streak),
         })

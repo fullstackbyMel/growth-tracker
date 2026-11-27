@@ -3,7 +3,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from .milestone_templates import MILESTONE_TEMPLATES
-from .models import Milestone, Project, Task
+from .models import Milestone, Project, Task, Achievement
 from .services import progress_snapshot
 
 
@@ -124,3 +124,17 @@ class TaskSerializer(serializers.ModelSerializer):
         ).aggregate(highest=Max("position"))["highest"]
         validated_data["position"] = (last or 0) + 1
         return super().create(validated_data)
+
+class AchievementSerializer(serializers.ModelSerializer):
+    project_title = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Achievement
+        fields = [
+            "id", "achievement_type", "title", "description", "icon",
+            "project", "project_title", "date_earned",
+        ]
+        read_only_fields = fields
+
+    def get_project_title(self, obj):
+        return obj.project.title if obj.project_id else None

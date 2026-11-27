@@ -543,3 +543,194 @@ class MotivationTests(ApiTestCase):
                 text = template.format(**ctx)
                 self.assertTrue(text, f"empty message in {name}")
                 self.assertLess(len(text), 160, f"too long in {name}")
+
+from .achievements import GLOBAL_CATALOG
+from .models import Achievement
+
+
+class AchievementTests(ApiTestCase):
+    def complete(self, task, day="2026-11-26"):
+        return self.client.post(
+            f"/api/tasks/{task.id}/complete/", {"date": day}, format="json"
+        )
+
+    def undo(self, task):
+        return self.client.post(f"/api/tasks/{task.id}/undo/", {}, format="json")
+
+    def earned_types(self):
+        return set(
+            Achievement.objects.filter(owner=self.user)
+            .values_list("achievement_type", flat=True)
+        )
+
+    def test_first_task_is_awarded_and_returned(self):
+        task = self.make_tasks(10)[0]  # 10%: no milestone crossed
+        response = self.complete(task)
+        types = [a["achievement_type"] for a in response.data["achievements"]]
+        self.assertEqual(types, ["first_task"])
+
+    def test_achievement_is_not_awarded_twice(self):
+        task = self.make_tasks(10)[0]
+        self.complete(task)
+        self.undo(task)
+        again = self.complete(task)
+        self.assertEqual(again.data["achievements"], [])
+        self.assertEqual(
+            Achievement.objects.filter(achievement_type="first_task").count(), 1
+        )
+
+    def test_task_count_achievements(self):
+        tasks = self.make_tasks(12)
+        for task in tasks[:4]:
+            self.complete(task)
+        self.assertNotIn("tasks_5", self.earned_types())
+        self.complete(tasks[4])
+        self.assertIn("tasks_5", self.earned_types())
+        self.assertNotIn("tasks_10", self.earned_types())
+        for task in tasks[5:10]:
+            self.complete(task)
+        self.assertIn("tasks_10", self.earned_types())
+
+    def test_first_day_needs_every_task_of_the_day(self):
+        tasks = self.make_tasks(2)
+        self.complete(tasks[0])
+        self.assertNotIn("first_day", self.earned_types())
+        self.complete(tasks[1])  # also finishes the project
+        self.assertIn("first_day", self.earned_types())
+
+    def test_milestone_achievement_is_tied_to_project_and_stage(self):
+        tasks = self.make_tasks(8)
+        self.complete(tasks[0])  # 12%
+        second = self.complete(tasks[1])  # 25%: new stage
+        made = [
+            a for a in second.data["achievements"]
+            if a["achievement_type"] == "project_milestone"
+        ]
+        self.assertEqual(len(made), 1)
+        self.assertEqual(made[0]["project"], self.project.id)
+        self.assertIn("Building Momentum", made[0]["title"])
+
+        # Dropping below the stage and crossing it again must not award twice.
+        self.undo(tasks[1])
+        again = self.complete(tasks[1])
+        self.assertEqual(again.data["achievements"], [])
+        self.assertEqual(
+            Achievement.objects.filter(achievement_type="project_milestone").count(), 1
+        )
+
+    def test_project_completed_achievement_and_status(self):
+        tasks = self.make_tasks(2)
+        self.complete(tasks[0])
+        last = self.complete(tasks[1])
+        self.assertEqual(last.data["project"]["status"], "completed")
+        types = [a["achievement_type"] for a in last.data["achievements"]]
+        self.assertIn("project_completed", types)
+        award = Achievement.objects.get(achievement_type="project_completed")
+        self.assertEqual(award.project_id, self.project.id)
+
+    def test_undo_reopens_project_but_keeps_achievements(self):
+        task = self.make_tasks(1)[0]
+        self.complete(task)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, "completed")
+
+        self.undo(task)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, "active")
+        self.assertTrue(
+            Achievement.objects.filter(
+                owner=self.user, achievement_type="first_task"
+            ).exists()
+        )
+
+    def test_streak_7_achievement(self):
+        tasks = self.make_tasks(8)
+        for offset, task in enumerate(tasks[:6], start=1):
+            CompletionRecord.objects.create(
+                task=task, completion_date=TODAY - timedelta(days=offset)
+            )
+        response = self.complete(tasks[6])  # today makes 7 days in a row
+        types = [a["achievement_type"] for a in response.data["achievements"]]
+        self.assertIn("streak_7", types)
+        self.assertNotIn("streak_30", types)
+
+    def test_achievements_endpoint_lists_earned_and_locked(self):
+        tasks = self.make_tasks(12)
+        for task in tasks[:3]:
+            self.complete(task)
+        data = self.client.get("/api/achievements/?date=2026-11-26").data
+        self.assertEqual(data["stats"]["tasks_completed"], 3)
+        self.assertEqual(data["stats"]["current_streak"], 1)
+        earned = {a["achievement_type"] for a in data["earned"]}
+        self.assertIn("first_task", earned)
+        locked = {item["achievement_type"]: item for item in data["locked"]}
+        self.assertNotIn("first_task", locked)
+        self.assertEqual(
+            (locked["tasks_5"]["current"], locked["tasks_5"]["target"]), (3, 5)
+        )
+
+    def test_achievements_are_private(self):
+        Achievement.objects.create(
+            owner=self.other, achievement_type="first_task", title="Not yours"
+        )
+        data = self.client.get("/api/achievements/").data
+        self.assertEqual(len(data["earned"]), 0)
+
+    def test_adding_a_task_reopens_a_completed_project(self):
+        task = self.make_tasks(1)[0]
+        self.complete(task)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, "completed")
+
+        response = self.client.post(
+            "/api/tasks/",
+            {"project": self.project.id, "title": "More", "scheduled_date": "2026-11-27"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, "active")
+
+    def test_daily_total_does_not_shrink_when_project_completes(self):
+        other = Project.objects.create(owner=self.user, title="Second")
+        create_milestones(other)
+        first = self.make_tasks(1)[0]
+        self.make_tasks(1, project=other)
+        self.complete(first)  # finishes self.project
+        daily = self.client.get("/api/today/?date=2026-11-26").data["daily"]
+        self.assertEqual((daily["total"], daily["completed"]), (2, 1))
+
+    def test_cannot_complete_in_a_completed_project(self):
+        task = self.make_tasks(1)[0]
+        self.project.status = Project.Status.COMPLETED
+        self.project.save()
+        response = self.complete(task)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("completed", str(response.data).lower())
+
+    def test_achievement_failure_does_not_break_completion(self):
+        task = self.make_tasks(3)[0]
+        with patch("tracker.views.evaluate_achievements", side_effect=RuntimeError("boom")):
+            with self.assertLogs("tracker.views", level="ERROR"):
+                response = self.complete(task)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["achievements"], [])
+        self.assertTrue(
+            CompletionRecord.objects.filter(task=task, undone_at__isnull=True).exists()
+        )
+
+    def test_message_failure_does_not_break_completion(self):
+        task = self.make_tasks(3)[0]
+        with patch("tracker.views.completion_message", side_effect=RuntimeError("boom")):
+            with self.assertLogs("tracker.views", level="ERROR"):
+                response = self.complete(task)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data["message"])
+        self.assertTrue(
+            CompletionRecord.objects.filter(task=task, undone_at__isnull=True).exists()
+        )
+
+    def test_catalog_types_are_valid_choices(self):
+        valid = set(Achievement.Type.values)
+        for type_, *_rest in GLOBAL_CATALOG:
+            self.assertIn(type_, valid)

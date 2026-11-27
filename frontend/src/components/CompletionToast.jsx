@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { X } from "lucide-react";
+import MilestoneVisual from "./MilestoneVisual";
 import "./CompletionToast.css";
 
 function CompletionToast({ completion }) {
@@ -17,7 +18,25 @@ function CompletionToast({ completion }) {
     <div className="toast-region" aria-live="polite">
       {feedback && (
         <div className={`toast ${feedback.type}`}>
-          <span className="toast-message">{feedback.message}</span>
+          {feedback.visual && <MilestoneVisual {...feedback.visual} size={48} />}
+
+          <div className="toast-body">
+            <span className="toast-message">{feedback.message}</span>
+            {feedback.detail && <span className="toast-detail">{feedback.detail}</span>}
+            {feedback.source === "ai" && (
+              <span className="toast-detail">AI-written message</span>
+            )}
+            {feedback.achievements?.length > 0 && (
+              <ul className="toast-achievements">
+                {feedback.achievements.map((a) => (
+                  <li key={a.id}>
+                    {a.icon} Achievement unlocked: {a.title}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {feedback.undoTask && (
             <button
               className="toast-btn"
