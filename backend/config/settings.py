@@ -144,6 +144,7 @@ REST_FRAMEWORK = {
         "login": "5/min",
         "ai_plan": "10/hour",
         "ai_review": "30/hour",
+        "xlsx_import": "30/hour",
     },
 }
 if not DEBUG:

@@ -1595,3 +1595,227 @@ class OutputSubmissionTests(ApiTestCase):
             self.assertEqual(self.submit("a").status_code, 201)
             self.assertEqual(self.submit("b").status_code, 201)
             self.assertEqual(self.submit("c").status_code, 429)
+
+from datetime import datetime as dt, time as dtime
+from io import BytesIO
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from openpyxl import Workbook, load_workbook
+
+from .importer import ImportProblem, build_template, parse_workbook
+
+XLSX_HEADERS = [
+    "Title", "Instructions (optional)", "Date", "Time (optional)",
+    "Minutes (optional)", "Requires output (Yes/No)",
+]
+
+
+def make_xlsx(rows, headers=XLSX_HEADERS, sheet="Tasks"):
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = sheet
+    if headers is not None:
+        worksheet.append(headers)
+    for row in rows:
+        worksheet.append(row)
+    buffer = BytesIO()
+    workbook.save(buffer)
+    buffer.seek(0)
+    return buffer
+
+
+class ImportParserTests(SimpleTestCase):
+    def test_real_excel_types_are_read_and_cleaned(self):
+        buffer = make_xlsx([["  Read   aloud ", "10 minutes", date(2026, 12, 1), dtime(9, 30), 15, "Yes"]])
+        tasks, errors = parse_workbook(buffer)
+        self.assertEqual(errors, [])
+        self.assertEqual(tasks, [{
+            "row": 2, "title": "Read aloud", "description": "10 minutes",
+            "scheduled_date": "2026-12-01", "scheduled_time": "09:30",
+            "estimated_minutes": 15, "requires_output": True,
+        }])
+
+    def test_optional_cells_may_be_empty(self):
+        tasks, errors = parse_workbook(make_xlsx([["Plain", None, date(2026, 12, 1)]]))
+        self.assertEqual(errors, [])
+        self.assertEqual(tasks[0]["description"], "")
+        self.assertIsNone(tasks[0]["scheduled_time"])
+        self.assertIsNone(tasks[0]["estimated_minutes"])
+        self.assertFalse(tasks[0]["requires_output"])
+
+    def test_text_dates_must_be_iso_and_ambiguous_ones_are_refused(self):
+        tasks, errors = parse_workbook(make_xlsx([
+            ["A", None, "2026-12-01"],
+            ["B", None, "01/12/2026"],
+            ["C", None, "2026-02-31"],
+        ]))
+        self.assertEqual([t["title"] for t in tasks], ["A"])
+        self.assertEqual([e["row"] for e in errors], [3, 4])
+        self.assertIn("YYYY-MM-DD", errors[0]["problems"][0])
+
+    def test_date_range_is_enforced(self):
+        _tasks, errors = parse_workbook(make_xlsx([["Old", None, date(1999, 1, 1)]]))
+        self.assertIn("2000 and 2100", errors[0]["problems"][0])
+
+    def test_time_formats(self):
+        rows = [
+            ["Text", None, date(2026, 12, 1), "9:30"],
+            ["Fraction", None, date(2026, 12, 1), 0.5],
+            ["Bad", None, date(2026, 12, 1), "25:00"],
+            ["Words", None, date(2026, 12, 1), "noon"],
+        ]
+        tasks, errors = parse_workbook(make_xlsx(rows))
+        self.assertEqual([t["scheduled_time"] for t in tasks], ["09:30", "12:00"])
+        self.assertEqual([e["row"] for e in errors], [4, 5])
+
+    def test_minutes_rules(self):
+        rows = [[f"T{i}", None, date(2026, 12, 1), None, value] for i, value in
+                enumerate([10.0, "20", 0, 1441, 2.5, "abc", True])]
+        tasks, errors = parse_workbook(make_xlsx(rows))
+        self.assertEqual([t["estimated_minutes"] for t in tasks], [10, 20])
+        self.assertEqual(len(errors), 5)
+
+    def test_requires_output_flag_forms(self):
+        values = ["yes", "NO", "", True, 1, "x", "maybe"]
+        rows = [[f"T{i}", None, date(2026, 12, 1), None, None, v] for i, v in enumerate(values)]
+        tasks, errors = parse_workbook(make_xlsx(rows))
+        self.assertEqual([t["requires_output"] for t in tasks], [True, False, False, True, True, True])
+        self.assertEqual([e["row"] for e in errors], [8])
+
+    def test_a_row_reports_all_of_its_problems_with_the_right_row_number(self):
+        rows = [
+            ["Fine", None, date(2026, 12, 1)],
+            [None] * 6,                               # empty: skipped
+            ["", None, None, "nope", 0, "maybe"],     # row 4: everything wrong
+        ]
+        tasks, errors = parse_workbook(make_xlsx(rows))
+        self.assertEqual([t["row"] for t in tasks], [2])
+        self.assertEqual(errors[0]["row"], 4)
+        self.assertGreaterEqual(len(errors[0]["problems"]), 4)
+
+    def test_title_length(self):
+        _tasks, errors = parse_workbook(make_xlsx([["T" * 201, None, date(2026, 12, 1)]]))
+        self.assertIn("too long", errors[0]["problems"][0])
+
+    def test_columns_are_matched_by_name_and_may_be_reordered(self):
+        buffer = make_xlsx(
+            [[date(2026, 12, 2), "Reordered", "yes"]],
+            headers=["Date", "Task", "Required output"],
+        )
+        tasks, errors = parse_workbook(buffer)
+        self.assertEqual(errors, [])
+        self.assertEqual((tasks[0]["title"], tasks[0]["requires_output"]), ("Reordered", True))
+
+    def test_the_tasks_sheet_is_preferred_over_the_first_sheet(self):
+        workbook = Workbook()
+        workbook.active.title = "Notes"
+        workbook.active.append(["nothing", "useful"])
+        tasks_sheet = workbook.create_sheet("Tasks")
+        tasks_sheet.append(["Title", "Date"])
+        tasks_sheet.append(["Real", date(2026, 12, 1)])
+        buffer = BytesIO()
+        workbook.save(buffer)
+        buffer.seek(0)
+        tasks, _errors = parse_workbook(buffer)
+        self.assertEqual(tasks[0]["title"], "Real")
+
+    def test_file_level_problems(self):
+        with self.assertRaises(ImportProblem):          # not a workbook at all
+            parse_workbook(BytesIO(b"this is not a zip file"))
+        with self.assertRaises(ImportProblem):          # required columns missing
+            parse_workbook(make_xlsx([["x", "y"]], headers=["Title", "Notes"]))
+        with self.assertRaises(ImportProblem):          # headings only
+            parse_workbook(make_xlsx([]))
+        too_many = [[f"T{i}", None, date(2026, 12, 1)] for i in range(101)]
+        with self.assertRaises(ImportProblem):
+            parse_workbook(make_xlsx(too_many))
+
+
+class ImportTemplateTests(SimpleTestCase):
+    def test_template_has_headings_dropdown_and_help_sheet(self):
+        workbook = load_workbook(BytesIO(build_template()))
+        sheet = workbook["Tasks"]
+        self.assertEqual([c.value for c in sheet[1]], XLSX_HEADERS)
+        formulas = [v.formula1 for v in sheet.data_validations.dataValidation]
+        self.assertIn('"Yes,No"', formulas)
+        self.assertIn("How to fill this in", workbook.sheetnames)
+
+    def test_a_filled_in_template_can_be_imported(self):
+        workbook = load_workbook(BytesIO(build_template()))
+        sheet = workbook["Tasks"]
+        sheet["A2"] = "From the template"
+        sheet["C2"] = date(2026, 12, 1)
+        sheet["F2"] = "Yes"
+        buffer = BytesIO()
+        workbook.save(buffer)
+        buffer.seek(0)
+        tasks, errors = parse_workbook(buffer)
+        self.assertEqual(errors, [])
+        self.assertEqual((tasks[0]["title"], tasks[0]["requires_output"]), ("From the template", True))
+
+
+class ImportApiTests(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()  # the throttle lives in the cache
+
+    def url(self, project=None):
+        return f"/api/projects/{(project or self.project).id}/import_preview/"
+
+    def upload(self, buffer, name="tasks.xlsx", project=None):
+        file = SimpleUploadedFile(name, buffer.getvalue())
+        return self.client.post(self.url(project), {"file": file}, format="multipart")
+
+    def test_preview_returns_tasks_and_saves_nothing(self):
+        response = self.upload(make_xlsx([["A", None, date(2026, 12, 1)], ["B", None, "bad"]]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([t["title"] for t in response.data["tasks"]], ["A"])
+        self.assertEqual(response.data["errors"][0]["row"], 3)
+        self.assertEqual(Task.objects.count(), 0)
+
+    def test_preview_then_bulk_save_round_trip(self):
+        buffer = make_xlsx([
+            ["Later", None, date(2026, 12, 3), None, None, "Yes"],
+            ["Sooner", "Do it", date(2026, 12, 1), dtime(8, 0), 20, "No"],
+        ])
+        preview = self.upload(buffer)
+        payload = [
+            {k: v for k, v in task.items() if k != "row"} for task in preview.data["tasks"]
+        ]
+        saved = self.client.post(
+            f"/api/projects/{self.project.id}/bulk_tasks/", {"tasks": payload}, format="json"
+        )
+        self.assertEqual(saved.status_code, 201)
+        ordered = list(Task.objects.filter(project=self.project).order_by("position"))
+        self.assertEqual([t.title for t in ordered], ["Sooner", "Later"])
+        self.assertTrue(ordered[1].requires_output)
+        self.assertEqual(ordered[0].estimated_minutes, 20)
+
+    def test_bad_uploads_are_400(self):
+        good = make_xlsx([["A", None, date(2026, 12, 1)]])
+        self.assertEqual(self.upload(good, name="tasks.xls").status_code, 400)
+        self.assertEqual(self.upload(good, name="tasks.csv").status_code, 400)
+        fake = BytesIO(b"hello, I am not a spreadsheet")
+        self.assertEqual(self.upload(fake).status_code, 400)
+        no_file = self.client.post(self.url(), {}, format="multipart")
+        self.assertEqual(no_file.status_code, 400)
+        self.assertEqual(Task.objects.count(), 0)
+
+    def test_oversized_files_are_refused(self):
+        with patch("tracker.import_views.MAX_BYTES", 100):
+            response = self.upload(make_xlsx([["A", None, date(2026, 12, 1)]]))
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("too large", response.data["detail"])
+
+    def test_other_users_project_is_404(self):
+        theirs = Project.objects.create(owner=self.other, title="Theirs")
+        response = self.upload(make_xlsx([["A", None, date(2026, 12, 1)]]), project=theirs)
+        self.assertEqual(response.status_code, 404)
+
+    def test_template_download_needs_login_and_is_an_xlsx(self):
+        response = self.client.get("/api/import/template/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("spreadsheetml", response["Content-Type"])
+        self.assertIn("attachment", response["Content-Disposition"])
+        self.assertEqual(response.content[:2], b"PK")
+        self.assertEqual(APIClient().get("/api/import/template/").status_code, 403)
