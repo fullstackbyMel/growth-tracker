@@ -48,7 +48,7 @@ class PlannedTaskSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Task
-        fields = ["title", "description", "scheduled_date", "scheduled_time", "estimated_minutes"]
+        fields = ["title", "description", "scheduled_date", "scheduled_time", "estimated_minutes", "requires_output"]
         extra_kwargs = {
             "estimated_minutes": {"min_value": 1, "max_value": 1440},
             "description": {"max_length": 5000},

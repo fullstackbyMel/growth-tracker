@@ -58,6 +58,7 @@ class Task(models.Model):
     
     position = models.PositiveIntegerField(default=0)
     estimated_minutes = models.PositiveIntegerField(null=True, blank=True)
+    requires_output = models.BooleanField(default=False)
     status = models.CharField(
         max_length=10, choices=Status.choices, default=Status.ACTIVE
     )
@@ -200,3 +201,28 @@ class MotivationLog(models.Model):
 
     def __str__(self):
         return self.text
+
+class Submission(models.Model):
+    """One attempt at a task's output, with its (optional) AI review."""
+
+    task = models.ForeignKey(
+        Task, on_delete=models.CASCADE, related_name="submissions"
+    )
+    output_text = models.TextField()
+    # Filled in only when an AI review succeeded.
+    score = models.PositiveSmallIntegerField(null=True, blank=True)
+    review = models.JSONField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(score__isnull=True) | Q(score__lte=10),
+                name="submission_score_at_most_10",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.task.title} (attempt {self.pk})"

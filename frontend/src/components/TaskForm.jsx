@@ -20,6 +20,7 @@ function TaskForm({
     // Django sends "09:30:00"; <input type="time"> wants "09:30".
     scheduled_time: initial?.scheduled_time?.slice(0, 5) ?? "",
     estimated_minutes: initial?.estimated_minutes ?? "",
+    requires_output: initial?.requires_output ?? false,
   });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState("");
@@ -60,6 +61,7 @@ function TaskForm({
       scheduled_time: values.scheduled_time || null, // "" -> null (no time)
       estimated_minutes:
         values.estimated_minutes === "" ? null : Number(values.estimated_minutes),
+      requires_output: values.requires_output,
     };
 
     setSubmitting(true);
@@ -106,6 +108,9 @@ function TaskForm({
           onChange={handleChange}
           placeholder="How should you do it? What does 'done' look like?"
         />
+        <span className="field-hint">
+          Clear instructions give better AI feedback, because the review is judged against them.
+        </span>
         {errorFor("description") && (
           <span className="field-error">{errorFor("description")}</span>
         )}
@@ -156,6 +161,27 @@ function TaskForm({
             <span className="field-error">{errorFor("estimated_minutes")}</span>
           )}
         </div>
+      </div>
+
+      <div className="field">
+        <label className="check-field" htmlFor={`${uid}-requires`}>
+          <input
+            id={`${uid}-requires`}
+            type="checkbox"
+            checked={values.requires_output}
+            onChange={(event) =>
+              setValues((current) => ({ ...current, requires_output: event.target.checked }))
+            }
+          />
+          <span>Require an output before this task can be completed</span>
+        </label>
+        <span className="field-hint">
+          You submit your work as text, get AI feedback when it is switched on, and then
+          mark the task done yourself.
+        </span>
+        {errorFor("requires_output") && (
+          <span className="field-error">{errorFor("requires_output")}</span>
+        )}
       </div>
 
       <div className="form-actions">

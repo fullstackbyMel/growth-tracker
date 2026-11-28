@@ -365,6 +365,7 @@ function ProjectDetail() {
                   showDescription
                   onToggle={completion.toggle}
                   pending={completion.pendingId === task.id}
+                  onOutputSaved={refresh}
                   actions={renderTaskActions(task, index)}
                 />
               )

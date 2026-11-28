@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from .auth_views import LoginView, LogoutView, MeView
 from .history_views import HistoryView
+from .output_views import ReviewSubmissionView, TaskSubmissionsView
 from .plan_views import AiStatusView, BulkTasksView, GeneratePlanView
 from .views import AchievementsView, ProjectViewSet, TaskViewSet, TodayView
 
@@ -20,5 +21,7 @@ urlpatterns = [
     path("ai/status/", AiStatusView.as_view()),
     path("projects/<int:project_id>/generate_plan/", GeneratePlanView.as_view()),
     path("projects/<int:project_id>/bulk_tasks/", BulkTasksView.as_view()),
+    path("tasks/<int:task_id>/submissions/", TaskSubmissionsView.as_view()),
+    path("submissions/<int:submission_id>/review/", ReviewSubmissionView.as_view()),
     path("", include(router.urls)),
 ]

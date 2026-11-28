@@ -143,6 +143,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/min",
         "ai_plan": "10/hour",
+        "ai_review": "30/hour",
     },
 }
 if not DEBUG:
@@ -167,6 +168,7 @@ _DEFAULT_MODELS = {"gemini": "gemini-3.5-flash-lite", "anthropic": "claude-haiku
 AI_MODEL = os.getenv("AI_MODEL") or _DEFAULT_MODELS.get(AI_PROVIDER, "")
 AI_MESSAGES_ENABLED = env_bool("AI_MESSAGES_ENABLED", False)
 AI_PLANS_ENABLED = env_bool("AI_PLANS_ENABLED", False)
+AI_REVIEWS_ENABLED = env_bool("AI_REVIEWS_ENABLED", False)
 
 # Tests must never call a real AI service or depend on a developer's .env.
 import sys
@@ -176,3 +178,4 @@ if "test" in sys.argv:
     AI_PLANS_ENABLED = False
     AI_API_KEY = ""
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+    AI_REVIEWS_ENABLED = False

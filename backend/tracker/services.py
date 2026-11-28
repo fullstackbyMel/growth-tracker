@@ -108,6 +108,11 @@ def complete_task(task, local_date, notes=""):
     if task.project.status != Project.Status.ACTIVE:
         raise ValueError("Resume the project before completing its tasks.")
 
+    if task.requires_output and not task.submissions.exists():
+        raise ValueError(
+            "This task needs an output first. Submit your output, then mark it done."
+        )
+
     try:
         with transaction.atomic():
             record = CompletionRecord.objects.create(

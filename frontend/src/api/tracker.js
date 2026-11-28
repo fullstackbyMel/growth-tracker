@@ -74,3 +74,16 @@ export const generatePlan = (projectId, payload) =>
 
 export const saveTasksBulk = (projectId, tasks) =>
   client.post(`/projects/${projectId}/bulk_tasks/`, { tasks }).then((res) => res.data);
+
+// ---------- Outputs and AI review ----------
+export const getSubmissions = (taskId) =>
+  client.get(`/tasks/${taskId}/submissions/`).then((res) => res.data);
+
+// Saves the output, then asks Django to review it (this can take a while).
+export const submitOutput = (taskId, outputText) =>
+  client
+    .post(`/tasks/${taskId}/submissions/`, { output_text: outputText }, { timeout: 90000 })
+    .then((res) => res.data);
+
+export const reviewSubmission = (submissionId) =>
+  client.post(`/submissions/${submissionId}/review/`, {}, { timeout: 90000 }).then((res) => res.data);

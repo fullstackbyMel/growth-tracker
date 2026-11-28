@@ -22,6 +22,7 @@ function DayTasks({ data, isToday, onChanged, completion }) {
   const toggleProps = (task) => ({
     onToggle: completion.toggle,
     pending: completion.pendingId === task.id,
+    onOutputSaved: onChanged,
   });
   const reschedule = (task) =>
     task.is_completed ? null : <RescheduleControl task={task} onDone={onChanged} />;

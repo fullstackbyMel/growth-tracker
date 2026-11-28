@@ -60,6 +60,7 @@ function Dashboard() {
   const toggleProps = (task) => ({
     onToggle: completion.toggle,
     pending: completion.pendingId === task.id,
+    onOutputSaved: load,
   });
 
   return (

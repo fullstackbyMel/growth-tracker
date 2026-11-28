@@ -153,6 +153,7 @@ function PlanGenerator({ projectId, projectTitle, defaultDate, onSaved, onClose,
       scheduled_date: task.scheduled_date,
       scheduled_time: task.scheduled_time || null,
       estimated_minutes: task.estimated_minutes ?? null,
+      requires_output: Boolean(task.requires_output),
     }));
     setSaving(true);
     setSaveError("");

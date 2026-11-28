@@ -5,7 +5,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from .milestone_templates import MILESTONE_TEMPLATES
-from .models import Achievement, Milestone, Project, Task
+from .models import Achievement, Milestone, Project, Submission, Task
 from .services import progress_snapshot
 
 MIN_DATE = date(2000, 1, 1)
@@ -104,13 +104,16 @@ class TaskSerializer(serializers.ModelSerializer):
     project_title = serializers.CharField(source="project.title", read_only=True)
     is_completed = serializers.SerializerMethodField()
     completed_at = serializers.SerializerMethodField()
+    submission_count = serializers.SerializerMethodField()
+    latest_score = serializers.SerializerMethodField()
 
     class Meta:
         model = Task
         fields = [
             "id", "project", "project_title", "title", "description",
             "scheduled_date", "scheduled_time", "position",
-            "estimated_minutes", "status", "is_completed", "completed_at",
+            "estimated_minutes", "requires_output", "status",
+            "is_completed", "completed_at", "submission_count", "latest_score",
             "created_at", "updated_at",
         ]
         # `position` only changes through the reorder endpoint.
@@ -129,6 +132,17 @@ class TaskSerializer(serializers.ModelSerializer):
     def get_completed_at(self, obj):
         record = self._active_completion(obj)
         return record.completed_at if record else None
+
+    def get_submission_count(self, obj):
+        return obj.submissions.count()
+
+    def get_latest_score(self, obj):
+        # Submissions are ordered newest first; unreviewed ones have no score.
+        return (
+            obj.submissions.filter(score__isnull=False)
+            .values_list("score", flat=True)
+            .first()
+        )
 
     def validate_scheduled_date(self, value):
         return check_date_range(value)
@@ -167,3 +181,13 @@ class AchievementSerializer(serializers.ModelSerializer):
 
     def get_project_title(self, obj):
         return obj.project.title if obj.project_id else None
+
+
+class SubmissionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Submission
+        fields = [
+            "id", "task", "output_text", "score", "review",
+            "reviewed_at", "created_at",
+        ]
+        read_only_fields = fields
