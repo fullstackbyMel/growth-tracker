@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import client from "../api/client";
+import { useAuth } from "../auth/AuthContext";
 import useLocalStorage from "../hooks/useLocalStorage";
 import { formatLongDate, localDateString } from "../utils/date";
 import "./Settings.css";
@@ -11,6 +12,8 @@ const STATUS_TEXT = {
 };
 
 function Settings() {
+  const { username, logout } = useAuth();
+  const [logoutError, setLogoutError] = useState("");
   const [savedName, setSavedName] = useLocalStorage("growth.displayName", "");
   const [draft, setDraft] = useState(typeof savedName === "string" ? savedName : "");
   const [saved, setSaved] = useState(false);
@@ -34,6 +37,15 @@ function Settings() {
     setSaved(true);
   }
 
+  async function handleLogout() {
+    setLogoutError("");
+    try {
+      await logout(); // on success the app switches to the login page
+    } catch (err) {
+      setLogoutError(`Could not sign out: ${err.message}`);
+    }
+  }
+
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   return (
@@ -44,6 +56,19 @@ function Settings() {
       </header>
 
       <div className="settings-stack">
+        <section className="card">
+          <h2 className="settings-title">Account</h2>
+          <div className="settings-row">
+            <p>
+              Signed in as <strong>{username}</strong>
+            </p>
+            <button className="btn" onClick={handleLogout}>
+              Log out
+            </button>
+          </div>
+          {logoutError && <p className="field-error" role="alert">{logoutError}</p>}
+        </section>
+
         <form className="card form-card" onSubmit={handleSubmit}>
           <h2 className="settings-title">Personal</h2>
           <div className="field">

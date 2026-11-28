@@ -1,7 +1,9 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from .auth_views import LoginView, LogoutView, MeView
 from .history_views import HistoryView
+from .plan_views import AiStatusView, BulkTasksView, GeneratePlanView
 from .views import AchievementsView, ProjectViewSet, TaskViewSet, TodayView
 
 router = DefaultRouter()
@@ -9,8 +11,14 @@ router.register("projects", ProjectViewSet, basename="project")
 router.register("tasks", TaskViewSet, basename="task")
 
 urlpatterns = [
+    path("auth/me/", MeView.as_view()),
+    path("auth/login/", LoginView.as_view()),
+    path("auth/logout/", LogoutView.as_view()),
     path("today/", TodayView.as_view()),
     path("achievements/", AchievementsView.as_view()),
     path("history/", HistoryView.as_view()),
+    path("ai/status/", AiStatusView.as_view()),
+    path("projects/<int:project_id>/generate_plan/", GeneratePlanView.as_view()),
+    path("projects/<int:project_id>/bulk_tasks/", BulkTasksView.as_view()),
     path("", include(router.urls)),
 ]

@@ -64,7 +64,7 @@ function Achievements() {
                 <h3>{a.title}</h3>
                 {a.description && <p className="muted">{a.description}</p>}
                 <p className="muted achievement-meta">
-                  Earned {earnedDate(a.date_earned)}
+                  Earned {formatTimestampDate(a.date_earned)}
                   {a.project_title && ` · ${a.project_title}`}
                 </p>
               </div>

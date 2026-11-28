@@ -1,10 +1,22 @@
+from datetime import date
+
 from django.db.models import Max
 from django.utils import timezone
 from rest_framework import serializers
 
 from .milestone_templates import MILESTONE_TEMPLATES
-from .models import Milestone, Project, Task, Achievement
+from .models import Achievement, Milestone, Project, Task
 from .services import progress_snapshot
+
+MIN_DATE = date(2000, 1, 1)
+MAX_DATE = date(2100, 12, 31)
+
+
+def check_date_range(value):
+    """Reject absurd dates. None (an optional date left empty) is fine."""
+    if value is not None and not (MIN_DATE <= value <= MAX_DATE):
+        raise serializers.ValidationError("Choose a date between 2000 and 2100.")
+    return value
 
 
 class MilestoneSerializer(serializers.ModelSerializer):
@@ -30,6 +42,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             "progress", "milestones",
         ]
         read_only_fields = ["created_at", "updated_at"]
+        extra_kwargs = {"description": {"max_length": 2000}}
 
     def get_progress(self, obj):
         snap = progress_snapshot(obj)
@@ -44,6 +57,12 @@ class ProjectSerializer(serializers.ModelSerializer):
             "current_milestone": MilestoneSerializer(current).data if current else None,
             "next_milestone": MilestoneSerializer(upcoming).data if upcoming else None,
         }
+
+    def validate_start_date(self, value):
+        return check_date_range(value)
+
+    def validate_target_date(self, value):
+        return check_date_range(value)
 
     def validate_status(self, value):
         # 'completed' must be earned, not typed in. Keeping an
@@ -80,6 +99,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             )
         return attrs
 
+
 class TaskSerializer(serializers.ModelSerializer):
     project_title = serializers.CharField(source="project.title", read_only=True)
     is_completed = serializers.SerializerMethodField()
@@ -93,9 +113,11 @@ class TaskSerializer(serializers.ModelSerializer):
             "estimated_minutes", "status", "is_completed", "completed_at",
             "created_at", "updated_at",
         ]
+        # `position` only changes through the reorder endpoint.
         read_only_fields = ["position", "created_at", "updated_at"]
         extra_kwargs = {
             "estimated_minutes": {"min_value": 1, "max_value": 1440},
+            "description": {"max_length": 5000},
         }
 
     def _active_completion(self, obj):
@@ -108,10 +130,15 @@ class TaskSerializer(serializers.ModelSerializer):
         record = self._active_completion(obj)
         return record.completed_at if record else None
 
+    def validate_scheduled_date(self, value):
+        return check_date_range(value)
+
     def validate_project(self, project):
+        # Security: you may only add tasks to YOUR projects.
         request = self.context["request"]
         if project.owner_id != request.user.id:
             raise serializers.ValidationError("Project not found.")
+        # A task belongs to its project for life.
         if self.instance is not None and project.pk != self.instance.project_id:
             raise serializers.ValidationError(
                 "A task cannot be moved to another project."
@@ -119,11 +146,13 @@ class TaskSerializer(serializers.ModelSerializer):
         return project
 
     def create(self, validated_data):
+        # New tasks go to the end of their project.
         last = Task.objects.filter(
             project=validated_data["project"]
         ).aggregate(highest=Max("position"))["highest"]
         validated_data["position"] = (last or 0) + 1
         return super().create(validated_data)
+
 
 class AchievementSerializer(serializers.ModelSerializer):
     project_title = serializers.SerializerMethodField()

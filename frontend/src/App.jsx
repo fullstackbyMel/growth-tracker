@@ -1,8 +1,10 @@
 import { Route, Routes } from "react-router-dom";
+import { useAuth } from "./auth/AuthContext";
 import Layout from "./components/Layout";
 import Achievements from "./pages/Achievements";
 import Dashboard from "./pages/Dashboard";
 import History from "./pages/History";
+import Login from "./pages/Login";
 import Placeholder from "./pages/Placeholder";
 import Projects from "./pages/Projects";
 import ProjectNew from "./pages/ProjectNew";
@@ -12,6 +14,25 @@ import Settings from "./pages/Settings";
 import Today from "./pages/Today";
 
 function App() {
+  const { status, retry } = useAuth();
+
+  // Nothing below renders (or fetches data) until we know you are signed in.
+  if (status === "loading") return <p className="state-message">Loading...</p>;
+
+  if (status === "error") {
+    return (
+      <div className="card error-card" role="alert">
+        <h2>Can't reach the server</h2>
+        <p className="muted">Is Django running? Start it, then try again.</p>
+        <button className="btn btn-primary" onClick={retry}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (status === "out") return <Login />;
+
   return (
     <Routes>
       {/* Every page inside this route gets the sidebar layout */}

@@ -14,6 +14,7 @@ import CompletionToast from "../components/CompletionToast";
 import MilestoneVisual from "../components/MilestoneVisual";
 import ProgressBar from "../components/ProgressBar";
 import TaskForm from "../components/TaskForm";
+import TaskAdder from "../components/TaskAdder";
 import TaskRow from "../components/TaskRow";
 import "./Projects.css";
 
@@ -325,17 +326,16 @@ function ProjectDetail() {
         </button>
       </div>
 
-      {showForm && (
-        <div className="card task-add">
-          <TaskForm
-            key={formKey}
-            defaultDate={lastDate}
-            submitLabel="Add task"
-            cancelLabel="Close"
-            onSubmit={handleAdd}
-            onCancel={() => setShowForm(false)}
-          />
-        </div>
+            {showForm && (
+        <TaskAdder
+          projectId={Number(id)}
+          projectTitle={project.title}
+          defaultDate={lastDate}
+          formKey={formKey}
+          onAdd={handleAdd}
+          onSaved={refresh}
+          onClose={() => setShowForm(false)}
+        />
       )}
 
       {tasks.length === 0 ? (

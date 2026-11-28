@@ -15,6 +15,7 @@ from .milestone_templates import create_milestones
 from .models import Achievement, Project, Task
 from .motivation import completion_message, dashboard_message
 from .serializers import AchievementSerializer, ProjectSerializer, TaskSerializer
+from .validation import check_completion_date, read_int 
 from .services import (
     complete_task,
     current_streak,
@@ -99,8 +100,9 @@ class TaskViewSet(viewsets.ModelViewSet):
             project__owner=self.request.user
         ).select_related("project")
 
-        if params.get("project"):
-            queryset = queryset.filter(project_id=params["project"])
+        project_id = read_int(params, "project")
+        if project_id is not None:
+            queryset = queryset.filter(project_id=project_id)
         if params.get("status"):
             queryset = queryset.filter(status=params["status"])
         if params.get("date"):
@@ -147,6 +149,8 @@ class TaskViewSet(viewsets.ModelViewSet):
     def complete(self, request, pk=None):
         task = self.get_object()
         local_date = read_date(request.data, "date")  # the user's local date
+        local_date = read_date(request.data, "date")  # the user's local date
+        check_completion_date(local_date)
         notes = str(request.data.get("notes") or "")[:2000]
         before = progress_snapshot(task.project)["current_milestone"]
         try:

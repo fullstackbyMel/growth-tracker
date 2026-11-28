@@ -62,3 +62,15 @@ export const getAchievements = (date) =>
 // `date` is the user's LOCAL date, which anchors "the last 30 days" etc.
 export const getHistory = (date) =>
   client.get("/history/", { params: { date } }).then((res) => res.data);
+
+// ---------- AI task plans ----------
+export const getAiStatus = () => client.get("/ai/status/").then((res) => res.data);
+
+// Returns a DRAFT. Nothing is saved until saveTasksBulk is called.
+export const generatePlan = (projectId, payload) =>
+  client
+    .post(`/projects/${projectId}/generate_plan/`, payload, { timeout: 45000 })
+    .then((res) => res.data);
+
+export const saveTasksBulk = (projectId, tasks) =>
+  client.post(`/projects/${projectId}/bulk_tasks/`, { tasks }).then((res) => res.data);
