@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from .achievements import evaluate_achievements, locked_entries, total_completed
 from .milestone_templates import create_milestones
 from .models import Achievement, Project, Task
-from .motivation import completion_message, dashboard_message
+from .motivation import completion_message, dashboard_message, tough_love_message
 from .serializers import AchievementSerializer, ProjectSerializer, TaskSerializer
 from .validation import check_completion_date, read_int 
 from .services import (
@@ -248,6 +248,7 @@ class TodayView(APIView):
             "date": day,
             "daily": daily,
             "motivation": dashboard_message(request.user, day, daily),
+            "tough_love": tough_love_message(request.user, day, daily, overdue.count()),
             "projects": grouped,
             "overdue": TaskSerializer(overdue, many=True, context=context).data,
             "upcoming": TaskSerializer(upcoming, many=True, context=context).data,

@@ -156,3 +156,12 @@
     padding-left: 2rem;
   }
 }
+
+.tough-love {
+  margin-top: 0.75rem;
+  border-left: 4px solid var(--primary);
+}
+
+.tough-love .stat-label {
+  margin-bottom: 0.25rem;
+}

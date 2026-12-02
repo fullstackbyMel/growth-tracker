@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import Layout from "./components/Layout";
+import VerseOverlay from "./components/VerseOverlay";
 import Achievements from "./pages/Achievements";
 import Dashboard from "./pages/Dashboard";
 import History from "./pages/History";
@@ -34,23 +35,28 @@ function App() {
   if (status === "out") return <Login />;
 
   return (
-    <Routes>
-      {/* Every page inside this route gets the sidebar layout */}
-      <Route element={<Layout />}>
-        <Route path="/" element={<Dashboard />} />
+    <>
+      <Routes>
+        {/* Every page inside this route gets the sidebar layout */}
+        <Route element={<Layout />}>
+          <Route path="/" element={<Dashboard />} />
 
-        <Route path="/projects" element={<Projects />} />
-        <Route path="/projects/new" element={<ProjectNew />} />
-        <Route path="/projects/:id" element={<ProjectDetail />} />
-        <Route path="/projects/:id/edit" element={<ProjectEdit />} />
+          <Route path="/projects" element={<Projects />} />
+          <Route path="/projects/new" element={<ProjectNew />} />
+          <Route path="/projects/:id" element={<ProjectDetail />} />
+          <Route path="/projects/:id/edit" element={<ProjectEdit />} />
 
-        <Route path="/today" element={<Today />} />
-        <Route path="/history" element={<History />} />
-        <Route path="/achievements" element={<Achievements />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="*" element={<Placeholder title="Page not found" phase="never (check the URL)" />} />
-      </Route>
-    </Routes>
+          <Route path="/today" element={<Today />} />
+          <Route path="/history" element={<History />} />
+          <Route path="/achievements" element={<Achievements />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<Placeholder title="Page not found" phase="never (check the URL)" />} />
+        </Route>
+      </Routes>
+
+      {/* Shown once each time the app opens, after you are signed in. */}
+      <VerseOverlay />
+    </>
   );
 }
 

@@ -11,6 +11,7 @@ import TaskRow from "../components/TaskRow";
 import "./Dashboard.css";
 import { formatLongDate, localDateString } from "../utils/date";
 import Greeting from "../components/Greeting";
+import ToughLoveCard from "../components/ToughLoveCard";
 
 function Dashboard() {
   const [todayData, setTodayData] = useState(null);
@@ -101,6 +102,8 @@ function Dashboard() {
       <section className="card motivation">
         <p>✨ {todayData.motivation}</p>
       </section>
+
+      <ToughLoveCard message={todayData.tough_love} />
 
       <h2 className="section-title">Today's tasks</h2>
       {hasTasksToday ? (

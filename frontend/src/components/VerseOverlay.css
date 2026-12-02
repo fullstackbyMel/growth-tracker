@@ -1,0 +1,70 @@
+.verse-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgba(31, 36, 48, 0.72);
+}
+
+.verse-card {
+  width: min(100%, 560px);
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  padding: 2rem 1.75rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.verse-theme {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.verse-text {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.35rem;
+  line-height: 1.55;
+}
+
+.verse-ref {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.verse-timer {
+  width: 100%;
+  height: 6px;
+  background: var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.verse-timer-fill {
+  height: 100%;
+  background: var(--primary);
+  transition: width 1s linear;
+}
+
+.verse-hint {
+  font-size: 0.8rem;
+}
+
+@media (max-width: 520px) {
+  .verse-card {
+    padding: 1.5rem 1.25rem;
+  }
+
+  .verse-text {
+    font-size: 1.15rem;
+  }
+}

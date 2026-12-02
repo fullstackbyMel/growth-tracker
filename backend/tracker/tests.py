@@ -1819,3 +1819,71 @@ class ImportApiTests(ApiTestCase):
         self.assertIn("attachment", response["Content-Disposition"])
         self.assertEqual(response.content[:2], b"PK")
         self.assertEqual(APIClient().get("/api/import/template/").status_code, 403)
+
+import re
+
+from .motivation import TOUGH_LOVE, tough_love_message
+
+DEMEANING = re.compile(
+    r"\b(lazy|pathetic|stupid|worthless|useless|ugly|disgusting|loser|failure)\b", re.I
+)
+
+
+def rendered(pool, **ctx):
+    base = {"overdue": 0, "remaining": 0, "completed": 0, "total": 0, "streak": 0}
+    base.update(ctx)
+    return {template.format(**base) for template in TOUGH_LOVE[pool]}
+
+
+def daily_stats(total=0, completed=0):
+    remaining = total - completed
+    return {
+        "total": total, "completed": completed, "remaining": remaining,
+        "percentage": completed * 100 // total if total else 0,
+    }
+
+
+class ToughLoveTests(ApiTestCase):
+    def test_every_template_formats_cleanly_and_is_not_demeaning(self):
+        for name, pool in TOUGH_LOVE.items():
+            for template in pool:
+                text = template.format(overdue=2, remaining=3, completed=1, total=4, streak=5)
+                self.assertTrue(text, name)
+                self.assertLess(len(text), 200, f"too long in {name}")
+                self.assertIsNone(DEMEANING.search(text), f"demeaning wording in {name}: {text}")
+
+    def test_pool_follows_the_situation(self):
+        user = self.user
+        self.assertIn(
+            tough_love_message(user, TODAY, daily_stats(2, 2), 0), rendered("done")
+        )
+        self.assertIn(
+            tough_love_message(user, TODAY, daily_stats(0, 0), 2), rendered("overdue", overdue=2)
+        )
+        self.assertIn(
+            tough_love_message(user, TODAY, daily_stats(3, 1), 0),
+            rendered("going", remaining=2, completed=1, total=3),
+        )
+        self.assertIn(
+            tough_love_message(user, TODAY, daily_stats(0, 0), 0), rendered("rest")
+        )
+        self.assertIn(
+            tough_love_message(user, TODAY, daily_stats(3, 0), 0), rendered("start", total=3)
+        )
+
+    def test_a_streak_at_risk_gets_its_own_pool(self):
+        a, b = self.make_tasks(2)
+        CompletionRecord.objects.create(task=a, completion_date=TODAY - timedelta(days=1))
+        CompletionRecord.objects.create(task=b, completion_date=TODAY - timedelta(days=2))
+        message = tough_love_message(self.user, TODAY, daily_stats(1, 0), 0)
+        self.assertIn(message, rendered("streak_risk", streak=2, remaining=1, total=1))
+
+    def test_message_is_stable_for_the_same_day_and_situation(self):
+        first = tough_love_message(self.user, TODAY, daily_stats(3, 0), 0)
+        second = tough_love_message(self.user, TODAY, daily_stats(3, 0), 0)
+        self.assertEqual(first, second)
+
+    def test_today_endpoint_includes_it(self):
+        self.make_tasks(2)
+        response = self.client.get("/api/today/?date=2026-11-26")
+        self.assertTrue(response.data["tough_love"])

@@ -83,3 +83,29 @@
   padding-top: 0.75rem;
   border-top: 1px solid var(--border);
 }
+
+/* ---------- Excel import ---------- */
+.import-steps {
+  margin: 0 0 1rem;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.import-errors p {
+  margin-bottom: 0.4rem;
+}
+
+.import-errors ul {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.mode-btn .lucide {
+  flex-shrink: 0;
+}

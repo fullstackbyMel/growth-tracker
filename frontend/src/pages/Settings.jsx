@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext";
 import useLocalStorage from "../hooks/useLocalStorage";
 import { formatLongDate, localDateString } from "../utils/date";
 import "./Settings.css";
+import PreferencesCard from "../components/PreferencesCard";
 
 const STATUS_TEXT = {
   checking: "Checking...",
@@ -56,6 +57,7 @@ function Settings() {
       </header>
 
       <div className="settings-stack">
+        <PreferencesCard />
         <section className="card">
           <h2 className="settings-title">Account</h2>
           <div className="settings-row">

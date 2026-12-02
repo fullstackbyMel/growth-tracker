@@ -87,3 +87,16 @@ export const submitOutput = (taskId, outputText) =>
 
 export const reviewSubmission = (submissionId) =>
   client.post(`/submissions/${submissionId}/review/`, {}, { timeout: 90000 }).then((res) => res.data);
+
+// ---------- Excel import ----------
+// Reads and validates the file. Nothing is saved until saveTasksBulk is called.
+export const previewImport = (projectId, file) => {
+  const form = new FormData(); // the browser sets the multipart header itself
+  form.append("file", file);
+  return client
+    .post(`/projects/${projectId}/import_preview/`, form, { timeout: 60000 })
+    .then((res) => res.data);
+};
+
+// A plain link is enough for a download: the browser sends your login cookie.
+export const importTemplateUrl = () => `${client.defaults.baseURL}/import/template/`;
