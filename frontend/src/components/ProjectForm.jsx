@@ -7,9 +7,10 @@ const THEMES = [
   { value: "fitness", label: "Fitness & strength" },
   { value: "writing", label: "Writing" },
   { value: "programming", label: "Programming" },
+  { value: "glow", label: "Glowing skin & wellness" },
 ];
 
-const ICONS = ["🌱", "🎤", "💪", "✍️", "💻", "🧠", "📚", "🎯", "🌟", "🧘", "🎨", "🗣️"];
+const ICONS = ["🌱", "🎤", "💪", "✍️", "💻", "🧠", "📚", "🎯", "🌟", "🧘", "🎨", "🗣️", "✨", "💧", "🧴", "🥗", "🧖‍♀️", "🌸"];
 
 function ProjectForm({ initial, isEdit = false, submitLabel, onSubmit, onCancel }) {
   

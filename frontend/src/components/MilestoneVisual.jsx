@@ -8,6 +8,7 @@ const THEME_HUE = {
   writing: 200,
   programming: 150,
   generic: 130,
+  glow: 335,
 };
 const FIGURE_THEMES = ["speaking", "fitness", "writing", "programming"];
 
@@ -211,6 +212,97 @@ function Plant({ t, hue }) {
   );
 }
 
+const DROP_SPOTS = [[34, 24], [88, 22], [24, 56], [98, 54]];
+const dropPath = (x, y) =>
+  `M${x} ${y - 5} Q${x + 4} ${y + 1} ${x} ${y + 4} Q${x - 4} ${y + 1} ${x} ${y - 5} Z`;
+
+// The "glow" theme: a face that brightens as healthy habits build up.
+// The skin tone is the same at every stage. Only dullness, tired eyes,
+// blush and glow change, and the props show the four habits.
+function GlowFace({ t, hue, gradId }) {
+  const dull = 1 - t; // 1 = dull and tired, 0 = bright
+  const eyeOpen = 1.4 + t * 2.2; // tired eyes open up
+  const smile = 1 + t * 6;
+  const cloth = hsl(hue, 45, 70 - t * 12);
+  const hair = "#4a3426";
+  const drops = Math.floor(t * DROP_SPOTS.length); // hydration
+
+  return (
+    <g>
+      <defs>
+        <radialGradient id={gradId}>
+          <stop offset="0%" stopColor="#fff3b0" stopOpacity="0.95" />
+          <stop offset="60%" stopColor="#ffe28a" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#ffe28a" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+
+      {/* The glow behind her grows with progress */}
+      <circle cx="60" cy="56" r="54" fill={`url(#${gradId})`} opacity={t} />
+
+      {/* Hair (back), shoulders, neck, head */}
+      <ellipse cx="60" cy="56" rx="27" ry="32" fill={hair} />
+      <path d="M34 56 Q30 88 40 104 L50 100 L46 64 Z" fill={hair} />
+      <path d="M86 56 Q90 88 80 104 L70 100 L74 64 Z" fill={hair} />
+      <path d="M26 120 Q28 90 60 88 Q92 90 94 120 Z" fill={cloth} />
+      <rect x="53" y="76" width="14" height="16" rx="5" fill={SKIN} />
+      <ellipse cx="60" cy="56" rx="21" ry="25" fill={SKIN} />
+
+      {/* Dullness fades away */}
+      <ellipse cx="60" cy="56" rx="21" ry="25" fill="#8b8f99" opacity={dull * 0.3} />
+
+      {/* Tired shadows under the eyes fade too */}
+      <ellipse cx="51" cy="63" rx="5" ry="2" fill="#7c6a93" opacity={dull * 0.5} />
+      <ellipse cx="69" cy="63" rx="5" ry="2" fill="#7c6a93" opacity={dull * 0.5} />
+
+      {/* Eyes, blush, smile */}
+      <ellipse cx="51" cy="58" rx="2.4" ry={eyeOpen} fill="#374151" />
+      <ellipse cx="69" cy="58" rx="2.4" ry={eyeOpen} fill="#374151" />
+      {t > 0.4 && <circle cx="52" cy="57" r="0.9" fill="#fff" />}
+      {t > 0.4 && <circle cx="70" cy="57" r="0.9" fill="#fff" />}
+      <circle cx="44" cy="66" r="5" fill="#f47fa4" opacity={0.12 + t * 0.38} />
+      <circle cx="76" cy="66" r="5" fill="#f47fa4" opacity={0.12 + t * 0.38} />
+      <path
+        d={`M52 69 Q60 ${69 + smile} 68 69`}
+        fill="none"
+        stroke="#9d4a5a"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+
+      {/* Fringe */}
+      <path d="M38 52 Q40 30 60 30 Q80 30 82 52 Q70 40 60 40 Q48 40 38 52 Z" fill={hair} />
+
+      {/* Healthy-looking highlights appear later */}
+      {t > 0.5 && (
+        <g opacity={t}>
+          <ellipse cx="55" cy="46" rx="5" ry="2.5" fill="#fff" opacity="0.55" />
+          <ellipse cx="60" cy="60" rx="1.4" ry="4" fill="#fff" opacity="0.4" />
+        </g>
+      )}
+
+      {/* Hydration: water drops */}
+      {DROP_SPOTS.slice(0, drops).map(([x, y]) => (
+        <path key={`${x}-${y}`} d={dropPath(x, y)} fill={hsl(200, 80, 65)} />
+      ))}
+
+      {/* Skincare routine: a jar */}
+      {t >= 0.2 && (
+        <g>
+          <rect x="26" y="92" width="14" height="9" rx="2" fill="#fff" stroke="#c4c9d4" />
+          <rect x="25" y="88" width="16" height="5" rx="2" fill={hsl(hue, 60, 60)} />
+        </g>
+      )}
+
+      {/* Diet: a leaf */}
+      {t >= 0.4 && <path d="M86 96 Q92 86 102 88 Q98 100 86 96 Z" fill={hsl(130, 50, 45)} />}
+
+      {/* Exercise: a dumbbell */}
+      {t >= 0.6 && <Dumbbell x={60} y={108} scale={0.9} />}
+    </g>
+  );
+}
+
 function MilestoneVisual({
   theme = "generic",
   stageIndex = 0,
@@ -251,7 +343,13 @@ function MilestoneVisual({
         </defs>
         <circle cx="60" cy="60" r="56" fill={hsl(hue, 80, 94)} />
         <g clipPath={`url(#${clipId})`}>
-          {isFigure ? <Person t={t} hue={hue} theme={theme} /> : <Plant t={t} hue={hue} />}
+          {isFigure ? (
+            <Person t={t} hue={hue} theme={theme} />
+          ) : theme === "glow" ? (
+            <GlowFace t={t} hue={hue} gradId={`${clipId}-glow`} />
+          ) : (
+            <Plant t={t} hue={hue} />
+          )}
         </g>
         {SPARKLE_SPOTS.slice(0, sparkleCount).map(([x, y]) => (
           <Sparkle key={`${x}-${y}`} x={x} y={y} />

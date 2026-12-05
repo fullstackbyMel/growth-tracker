@@ -37,6 +37,14 @@ MILESTONE_TEMPLATES = {
         (75, "Developing", "⚙️", "Solving harder problems."),
         (100, "Proficient", "🏆", "Building with skill and confidence."),
     ],
+    "glow": [
+        (0, "Fresh Start", "🌱", "The routine begins today."),
+        (20, "Hydrated", "💧", "Water and moisture are becoming a habit."),
+        (40, "Nourished", "🥗", "You are feeding your skin from the inside."),
+        (60, "Moving", "🏃", "Regular exercise is part of your routine."),
+        (80, "Glowing", "🌸", "Your consistency is starting to show."),
+        (100, "Radiant", "✨", "A healthy routine that is truly yours."),
+    ],
 }
 
 

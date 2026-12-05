@@ -31,7 +31,9 @@ SYSTEM_PROMPT = (
     "project, the user's goal, and a numbered list of practice slots (dates). "
     "Write exactly ONE task for each slot. The plan must progress gradually "
     "from easy to harder. Be concrete, realistic and beginner-friendly; for "
-    "physical exercise keep tasks safe and include recovery. "
+    "physical exercise keep tasks safe and include recovery; for skincare use gentle, "
+    "widely recommended basics (cleansing, moisturizing, daily sunscreen), add only one "
+    "new product at a time, and never give medical advice. "
     "Reply with ONLY a JSON array and nothing else. Each element must be: "
     '{"slot": <slot number>, "title": <string, max 80 characters>, '
     '"description": <string with concrete instructions, max 300 characters>, '

@@ -333,6 +333,12 @@ TOUGH_LOVE = {
         "Build a life that does not require constant validation from other people.",
         "Be the woman who can trust herself to finish what she starts.",
     ],
+    "theme_glow": [
+        "Glow is built daily, one small habit at a time.",
+        "Hydrated, nourished and consistent. That is how a routine pays off.",
+        "Your future self will thank you for today's care.",
+        "Healthy habits are quiet work, and you just did yours.",
+    ],
 }
 
 
