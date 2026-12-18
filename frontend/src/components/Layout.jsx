@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
   FolderKanban,
-  CalendarCheck,
+  CalendarDays,
   History,
   Trophy,
   Settings,
@@ -16,7 +16,7 @@ import "./Layout.css";
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", short: "Home", icon: LayoutDashboard },
   { to: "/projects", label: "Projects", short: "Projects", icon: FolderKanban },
-  { to: "/today", label: "Today", short: "Today", icon: CalendarCheck },
+  { to: "/calendar", label: "Calendar", short: "Calendar", icon: CalendarDays },
   { to: "/history", label: "History", short: "History", icon: History },
   { to: "/achievements", label: "Achievements", short: "Awards", icon: Trophy },
   { to: "/settings", label: "Settings", short: "Settings", icon: Settings },

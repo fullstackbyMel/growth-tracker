@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import date, timedelta
 
 from .models import CompletionRecord, Project, Task
-from .services import current_streak, has_active_completion
+from .services import counted_completions, current_streak, has_active_completion
 
 DAILY_DAYS = 30
 WEEKS = 12
@@ -51,11 +51,8 @@ def longest_streak(days):
 
 # ---------- Queries ----------
 def user_completions(user):
-    """Every completion that is currently active (not undone)."""
-    return CompletionRecord.objects.filter(
-        task__project__owner=user, undone_at__isnull=True
-    )
-
+    """Completions that count for history: active ones, plus ones a restart put away."""
+    return counted_completions(user)
 
 def daily_counts(user, today):
     """Completions per day for the last DAILY_DAYS days, zero-filled."""
@@ -132,8 +129,13 @@ def project_progress(user, today, week_starts):
         total = eligible.count()
         if total == 0:
             continue  # nothing to draw yet
+        # dates = sorted(
+        #     user_completions(user)
+        #     .filter(task__in=eligible)
+        #     .values_list("completion_date", flat=True)
+        # )
         dates = sorted(
-            user_completions(user)
+            CompletionRecord.objects.filter(task__project__owner=user, undone_at__isnull=True)
             .filter(task__in=eligible)
             .values_list("completion_date", flat=True)
         )

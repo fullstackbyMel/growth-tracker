@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import Layout from "./components/Layout";
 import VerseOverlay from "./components/VerseOverlay";
@@ -46,7 +46,8 @@ function App() {
           <Route path="/projects/:id" element={<ProjectDetail />} />
           <Route path="/projects/:id/edit" element={<ProjectEdit />} />
 
-          <Route path="/today" element={<Today />} />
+          <Route path="/calendar" element={<Today />} />
+          <Route path="/today" element={<Navigate to="/calendar" replace />} />
           <Route path="/history" element={<History />} />
           <Route path="/achievements" element={<Achievements />} />
           <Route path="/settings" element={<Settings />} />

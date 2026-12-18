@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   Archive, ArrowDown, ArrowLeft, ArrowUp, Ban, Pause, Pencil, Play, Plus,
-  RotateCcw, Trash2,
+  RefreshCw, RotateCcw, Trash2,
 } from "lucide-react";
 import {
-  createTask, deleteProject, deleteTask, getProject, getTasks,
-  reorderTasks, updateProject, updateTask,
+  createTask, deleteProject, deleteTask, getProject, getTasks, previewRestart,
+  reorderTasks, restartProject, updateProject, updateTask,
 } from "../api/tracker";
 import { formatLongDate, localDateString, parseLocalDate } from "../utils/date";
+import { errorText } from "../utils/errors";
 import useCompletion from "../hooks/useCompletion";
 import CompletionToast from "../components/CompletionToast";
 import MilestoneVisual from "../components/MilestoneVisual";
 import ProgressBar from "../components/ProgressBar";
-import TaskForm from "../components/TaskForm";
 import TaskAdder from "../components/TaskAdder";
+import TaskForm from "../components/TaskForm";
 import TaskRow from "../components/TaskRow";
 import "./Projects.css";
 
@@ -32,14 +33,19 @@ const STATUS_ACTIONS = {
   completed: [{ label: "Reactivate", status: "active", icon: RotateCcw }],
 };
 
+const dayText = (iso) =>
+  parseLocalDate(iso).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+
 function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { hash } = useLocation();
 
   const [project, setProject] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
   // Task form state
@@ -47,6 +53,10 @@ function ProjectDetail() {
   const [formKey, setFormKey] = useState(0); // changing this resets the Add form
   const [lastDate, setLastDate] = useState(() => localDateString());
   const [editingId, setEditingId] = useState(null);
+
+  // Jumping to a task from the calendar or dashboard: /projects/7#task-123
+  const [highlightId, setHighlightId] = useState(null);
+  const handledHash = useRef("");
 
   // Reload the project (its progress depends on its tasks) and its task list.
   const refresh = useCallback(async () => {
@@ -66,13 +76,32 @@ function ProjectDetail() {
     refresh();
   }, [refresh]);
 
-  // Hooks must ALL run on every render, so this goes above the early returns.
+  // Hooks must ALL run on every render, so these go above the early returns.
   const completion = useCompletion(refresh);
+
+  // Scroll to the task named in the address, once, as soon as the list is on screen.
+  useEffect(() => {
+    if (!hash.startsWith("#task-") || tasks.length === 0 || handledHash.current === hash) return;
+    const taskId = Number(hash.slice(6));
+    const element = document.getElementById(`task-${taskId}`);
+    if (!element) return;
+    handledHash.current = hash;
+    element.scrollIntoView({ block: "center" });
+    setHighlightId(taskId);
+  }, [hash, tasks]);
+
+  // The highlight fades after a few seconds.
+  useEffect(() => {
+    if (highlightId === null) return undefined;
+    const timer = setTimeout(() => setHighlightId(null), 3000);
+    return () => clearTimeout(timer);
+  }, [highlightId]);
 
   // ---------- Project actions ----------
   async function changeStatus(status) {
     setBusy(true);
     setActionError("");
+    setNotice("");
     try {
       setProject(await updateProject(id, { status }));
     } catch (err) {
@@ -95,6 +124,39 @@ function ProjectDetail() {
       navigate("/projects");
     } catch (err) {
       setActionError(`Could not delete: ${err.message}`);
+      setBusy(false);
+    }
+  }
+
+  // Back to Day 1: ask Django what would happen, show it, and only then do it.
+  async function handleRestart() {
+    setBusy(true);
+    setActionError("");
+    setNotice("");
+    try {
+      const today = localDateString(); // your LOCAL date
+      const plan = await previewRestart(id, today);
+
+      const start =
+        plan.mode === "daily"
+          ? `Day 1 will be today, ${dayText(plan.new_first)}.`
+          : `Day 1 will be ${dayText(plan.new_first)}, the next day that matches your schedule (${plan.weekday_names.join(", ")}).`;
+      const confirmed = window.confirm(
+        `Restart "${project.title}"?\n\n` +
+          `• All ${plan.task_count} tasks go back to "not done" (${plan.completed_count} are done now).\n` +
+          `• ${start}\n` +
+          `• Every task moves by the same amount. The last one moves from ${dayText(plan.old_last)} to ${dayText(plan.new_last)}.\n` +
+          `• Your history, streaks and achievements are kept. Tasks that require an output will need a new one.\n\n` +
+          `Continue?`
+      );
+      if (!confirmed) return;
+
+      const result = await restartProject(id, today);
+      setNotice(`Restarted. Day 1 is ${dayText(result.new_first)} and the last task is now on ${dayText(result.new_last)}.`);
+      await refresh();
+    } catch (err) {
+      setActionError(errorText(err));
+    } finally {
       setBusy(false);
     }
   }
@@ -229,7 +291,8 @@ function ProjectDetail() {
         <span className="detail-icon" aria-hidden="true">{project.icon}</span>
         <div>
           <h1>{project.title}</h1>
-          {project.status !== "active" && <span className="badge">{project.status}</span>}
+          {project.status !== "active" && <span className="badge">{project.status}</span>}{" "}
+          {project.restart_count > 0 && <span className="badge">Round {project.restart_count + 1}</span>}
         </div>
       </header>
 
@@ -302,6 +365,7 @@ function ProjectDetail() {
       )}
 
       {actionError && <p className="form-error" role="alert">{actionError}</p>}
+      {notice && <p className="muted" role="status">{notice}</p>}
 
       <div className="form-actions detail-actions">
         <Link to={`/projects/${id}/edit`} className="btn">
@@ -312,6 +376,11 @@ function ProjectDetail() {
             <Icon size={16} /> {label}
           </button>
         ))}
+        {project.status !== "archived" && (
+          <button className="btn" disabled={busy} onClick={handleRestart}>
+            <RefreshCw size={16} /> Restart
+          </button>
+        )}
         <button className="btn btn-danger" disabled={busy} onClick={handleDeleteProject}>
           <Trash2 size={16} /> Delete
         </button>
@@ -326,7 +395,7 @@ function ProjectDetail() {
         </button>
       </div>
 
-            {showForm && (
+      {showForm && (
         <TaskAdder
           projectId={Number(id)}
           projectTitle={project.title}
@@ -363,6 +432,7 @@ function ProjectDetail() {
                   showDate
                   showProject={false}
                   showDescription
+                  highlight={highlightId === task.id}
                   onToggle={completion.toggle}
                   pending={completion.pendingId === task.id}
                   onOutputSaved={refresh}

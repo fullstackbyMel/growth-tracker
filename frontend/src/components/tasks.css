@@ -197,3 +197,50 @@
     height: 2.75rem;
   }
 }
+
+/* ---------- Expandable task details and the "jump to this task" highlight ---------- */
+.task-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.task-title-btn:hover {
+  color: var(--primary);
+}
+
+.task-title-btn .chev {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+
+.task-title-btn .chev.open {
+  transform: rotate(180deg);
+}
+
+.task-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.task-detail-text {
+  white-space: pre-line;
+  font-size: 0.92rem;
+}
+
+.task-row.highlight {
+  background: var(--primary-soft);
+  border-radius: 8px;
+  box-shadow: -0.5rem 0 0 var(--primary-soft), 0.5rem 0 0 var(--primary-soft);
+}

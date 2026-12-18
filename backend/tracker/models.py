@@ -26,6 +26,9 @@ class Project(models.Model):
     )
     icon = models.CharField(max_length=16, default="🌱")
     visual_theme = models.CharField(max_length=30, default="generic")
+    # Set each time the project is restarted ("back to Day 1").
+    restarted_at = models.DateTimeField(null=True, blank=True)
+    restart_count = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -80,6 +83,10 @@ class CompletionRecord(models.Model):
     completed_at = models.DateTimeField(default=timezone.now)
     undone_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True)
+
+    # True when a restart put this completion away. It still counts for history
+    # and streaks, but no longer counts toward the project's progress.
+    restarted = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-completed_at"]

@@ -3,7 +3,7 @@ Achievement rules. Everything is decided from real CompletionRecords.
 Called only when a completion is newly created, never when the app is opened.
 """
 from .models import Achievement, CompletionRecord, Milestone, Project, Task
-from .services import current_streak, has_active_completion
+from .services import counted_completions, current_streak, has_active_completion
 
 # (type, title, description, icon, target)
 # `type` must match Achievement.Type values (a test checks this).
@@ -18,11 +18,8 @@ GLOBAL_CATALOG = [
 
 
 def total_completed(user):
-    """Tasks currently marked done, across all of the user's projects."""
-    return CompletionRecord.objects.filter(
-        task__project__owner=user, undone_at__isnull=True
-    ).count()
-
+    """Tasks you have completed: current ones, plus ones kept when a project was restarted."""
+    return counted_completions(user).count()
 
 def day_is_done(user, day):
     """True if the day has tasks and every one of them is done."""

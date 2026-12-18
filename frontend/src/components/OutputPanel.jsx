@@ -132,7 +132,7 @@ function OutputPanel({ task, onSaved, onMarkDone, markDonePending }) {
 
   const latest = attempts[0];
   const older = attempts.slice(1);
-  const needsOutput = task.requires_output && attempts.length === 0;
+  const needsOutput = task.requires_output && !task.output_ready;
 
   return (
     <div className="output-panel">

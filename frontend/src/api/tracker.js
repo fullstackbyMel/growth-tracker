@@ -100,3 +100,16 @@ export const previewImport = (projectId, file) => {
 
 // A plain link is enough for a download: the browser sends your login cookie.
 export const importTemplateUrl = () => `${client.defaults.baseURL}/import/template/`;
+
+// ---------- Calendar ----------
+// start and end are "YYYY-MM-DD"; at most 42 days at a time.
+export const getCalendar = (start, end) =>
+  client.get("/calendar/", { params: { start, end } }).then((res) => res.data);
+
+// ---------- Restart ("back to Day 1") ----------
+// Describes what a restart would do. Changes nothing.
+export const previewRestart = (projectId, date) =>
+  client.get(`/projects/${projectId}/restart_preview/`, { params: { date } }).then((res) => res.data);
+
+export const restartProject = (projectId, date) =>
+  client.post(`/projects/${projectId}/restart/`, { date }).then((res) => res.data);

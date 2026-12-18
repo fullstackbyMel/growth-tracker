@@ -1,13 +1,29 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { getToday } from "../api/tracker";
-import { addDays, formatLongDate, localDateString, parseLocalDate } from "../utils/date";
+import { getCalendar, getToday } from "../api/tracker";
+import {
+  addDays, formatLongDate, formatShortDate, localDateString, parseLocalDate,
+} from "../utils/date";
+import {
+  addMonths, isValidIso, monthGrid, monthStart, startOfWeek, weekDays,
+} from "../utils/calendar";
 import useCompletion from "../hooks/useCompletion";
+import CalendarMonth from "../components/CalendarMonth";
+import CalendarWeek from "../components/CalendarWeek";
 import CompletionToast from "../components/CompletionToast";
 import ProgressBar from "../components/ProgressBar";
 import RescheduleControl from "../components/RescheduleControl";
+import TaskDetailPanel from "../components/TaskDetailPanel";
 import TaskRow from "../components/TaskRow";
 import "../components/tasks.css";
+import "../components/calendar.css";
+
+const VIEWS = [
+  { value: "day", label: "Day" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+];
 
 function relativeLabel(day, today) {
   if (day === today) return "Today";
@@ -72,11 +88,8 @@ function DayTasks({ data, isToday, onChanged, completion }) {
               </p>
               <ul className="task-list">
                 {upcoming.map((task) => (
-                  <TaskRow key={task.id} task={task} showDate />
+                  <TaskRow key={task.id} task={task} showDate expandable />
                 ))}
-                {/* {upcoming.map((task) => (
-                  <TaskRow key={task.id} task={task} showDate {...toggleProps(task)} />
-                ))} */}
               </ul>
             </>
           )}
@@ -99,6 +112,7 @@ function DayTasks({ data, isToday, onChanged, completion }) {
                 key={task.id}
                 task={task}
                 showDate
+                expandable
                 {...toggleProps(task)}
                 actions={<RescheduleControl task={task} onDone={onChanged} />}
               />
@@ -112,24 +126,59 @@ function DayTasks({ data, isToday, onChanged, completion }) {
 
 function Today() {
   const realToday = localDateString();
-  const [day, setDay] = useState(realToday);
-  const [data, setData] = useState(null);
+  const [params, setParams] = useSearchParams();
+
+  // The view and date come from the web address. Anything odd falls back to "today".
+  const viewParam = params.get("view");
+  const view = VIEWS.some((item) => item.value === viewParam) ? viewParam : "day";
+  const dateParam = params.get("date");
+  const day = dateParam && isValidIso(dateParam) ? dateParam : realToday;
+  const key = `${view}:${day}`;
+
+  const [loaded, setLoaded] = useState({ key: "", payload: null });
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [selectedId, setSelectedId] = useState(null);
 
   // "Please fetch again": bumping the key re-runs the effect below.
-  const reload = useCallback(() => setReloadKey((key) => key + 1), []);
+  const reload = useCallback(() => setReloadKey((count) => count + 1), []);
   const completion = useCompletion(reload);
 
+  function go(nextView, nextDate) {
+    const next = new URLSearchParams();
+    if (nextView !== "day") next.set("view", nextView);
+    if (nextDate !== realToday) next.set("date", nextDate);
+    setParams(next);
+  }
+
+  function shift(direction) {
+    if (view === "month") go("month", addMonths(day, direction));
+    else go(view, addDays(day, view === "week" ? direction * 7 : direction));
+  }
+
+  // The days the week and month views need.
+  const range = useMemo(() => {
+    if (view === "week") {
+      const days = weekDays(day);
+      return { start: days[0], end: days[6] };
+    }
+    if (view === "month") {
+      const grid = monthGrid(day);
+      return { start: grid[0], end: grid[grid.length - 1] };
+    }
+    return null;
+  }, [view, day]);
+
   useEffect(() => {
-    // If `day` changes before this response arrives, `ignore` becomes true
-    // and the stale response is thrown away (a "race condition" guard).
+    // If the view or date changes before this response arrives, `ignore` becomes
+    // true and the stale response is thrown away (a "race condition" guard).
     let ignore = false;
     setError("");
 
-    getToday(day)
-      .then((result) => {
-        if (!ignore) setData(result);
+    const request = view === "day" ? getToday(day) : getCalendar(range.start, range.end);
+    request
+      .then((payload) => {
+        if (!ignore) setLoaded({ key, payload });
       })
       .catch((err) => {
         if (!ignore) setError(err.message);
@@ -138,51 +187,135 @@ function Today() {
     return () => {
       ignore = true;
     };
-  }, [day, reloadKey]);
+  }, [view, day, range, key, reloadKey]);
 
-  const label = relativeLabel(day, realToday);
-  const showingThisDay = data && data.date === day;
+  // Close the details when you move to another view or date.
+  useEffect(() => {
+    setSelectedId(null);
+  }, [key]);
+
+  const ready = loaded.key === key;
+  const tasks = useMemo(
+    () => (view !== "day" && ready ? loaded.payload.tasks : []),
+    [view, ready, loaded]
+  );
+  const byDate = useMemo(() => {
+    const map = new Map();
+    tasks.forEach((task) => {
+      if (!map.has(task.scheduled_date)) map.set(task.scheduled_date, []);
+      map.get(task.scheduled_date).push(task);
+    });
+    return map;
+  }, [tasks]);
+  const selected = tasks.find((task) => task.id === selectedId) ?? null;
+
+  const atToday =
+    view === "day"
+      ? day === realToday
+      : view === "week"
+        ? startOfWeek(day) === startOfWeek(realToday)
+        : monthStart(day) === monthStart(realToday);
+
+  let title;
+  let subtitle;
+  if (view === "day") {
+    title = relativeLabel(day, realToday) ?? "Tasks";
+    subtitle = formatLongDate(parseLocalDate(day));
+  } else if (view === "week") {
+    const days = weekDays(day);
+    title = atToday ? "This week" : "Week";
+    subtitle = `${formatShortDate(days[0])} to ${formatShortDate(days[6])}, ${days[6].slice(0, 4)}`;
+  } else {
+    title = parseLocalDate(day).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    subtitle = "Open a day to see it in full, or a task to see what to do.";
+  }
 
   return (
     <div>
       <header className="page-header">
-        <h1>{label ?? "Tasks"}</h1>
-        <p className="muted">{formatLongDate(parseLocalDate(day))}</p>
+        <h1>{title}</h1>
+        <p className="muted">{subtitle}</p>
       </header>
 
-      <div className="day-nav">
-        <button className="btn" aria-label="Previous day" onClick={() => setDay(addDays(day, -1))}>
-          <ChevronLeft size={18} />
-        </button>
-        <input
-          type="date"
-          aria-label="Choose a date"
-          value={day}
-          onChange={(event) => event.target.value && setDay(event.target.value)}
-        />
-        <button className="btn" aria-label="Next day" onClick={() => setDay(addDays(day, 1))}>
-          <ChevronRight size={18} />
-        </button>
-        {day !== realToday && (
-          <button className="btn" onClick={() => setDay(realToday)}>
-            Back to today
+      <div className="cal-toolbar">
+        <div className="view-toggle" role="group" aria-label="Calendar view">
+          {VIEWS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              className="view-btn"
+              aria-pressed={view === value}
+              onClick={() => go(value, day)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="cal-nav">
+          <button type="button" className="btn" aria-label={`Previous ${view}`} onClick={() => shift(-1)}>
+            <ChevronLeft size={18} />
           </button>
-        )}
+          <input
+            type="date"
+            aria-label="Choose a date"
+            value={day}
+            onChange={(event) => event.target.value && go(view, event.target.value)}
+          />
+          <button type="button" className="btn" aria-label={`Next ${view}`} onClick={() => shift(1)}>
+            <ChevronRight size={18} />
+          </button>
+          {!atToday && (
+            <button type="button" className="btn" onClick={() => go(view, realToday)}>
+              Today
+            </button>
+          )}
+        </div>
       </div>
 
       {error ? (
         <p className="state-message error">
           Could not load tasks: {error}. Is the Django server running?
         </p>
-      ) : !showingThisDay ? (
+      ) : !ready ? (
         <p className="state-message">Loading...</p>
-      ) : (
+      ) : view === "day" ? (
         <DayTasks
-          data={data}
+          data={loaded.payload}
           isToday={day === realToday}
           onChanged={reload}
           completion={completion}
         />
+      ) : (
+        <>
+          {view === "week" ? (
+            <CalendarWeek
+              days={weekDays(day)}
+              today={realToday}
+              byDate={byDate}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onOpenDay={(iso) => go("day", iso)}
+            />
+          ) : (
+            <CalendarMonth
+              anchor={day}
+              today={realToday}
+              byDate={byDate}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onOpenDay={(iso) => go("day", iso)}
+            />
+          )}
+          {selected && (
+            <TaskDetailPanel
+              task={selected}
+              completion={completion}
+              onClose={() => setSelectedId(null)}
+              onChanged={reload}
+            />
+          )}
+        </>
       )}
 
       <CompletionToast completion={completion} />

@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from .milestone_templates import MILESTONE_TEMPLATES
 from .models import Achievement, Milestone, Project, Submission, Task
-from .services import progress_snapshot
+from .services import output_ready, progress_snapshot
 
 MIN_DATE = date(2000, 1, 1)
 MAX_DATE = date(2100, 12, 31)
@@ -39,9 +39,9 @@ class ProjectSerializer(serializers.ModelSerializer):
         fields = [
             "id", "title", "description", "start_date", "target_date",
             "status", "icon", "visual_theme", "created_at", "updated_at",
-            "progress", "milestones",
+            "progress", "milestones", "restart_count", "restarted_at",
         ]
-        read_only_fields = ["created_at", "updated_at"]
+        read_only_fields = ["created_at", "updated_at", "restart_count", "restarted_at"]
         extra_kwargs = {"description": {"max_length": 2000}}
 
     def get_progress(self, obj):
@@ -105,6 +105,7 @@ class TaskSerializer(serializers.ModelSerializer):
     is_completed = serializers.SerializerMethodField()
     completed_at = serializers.SerializerMethodField()
     submission_count = serializers.SerializerMethodField()
+    output_ready = serializers.SerializerMethodField()
     latest_score = serializers.SerializerMethodField()
 
     class Meta:
@@ -113,7 +114,7 @@ class TaskSerializer(serializers.ModelSerializer):
             "id", "project", "project_title", "title", "description",
             "scheduled_date", "scheduled_time", "position",
             "estimated_minutes", "requires_output", "status",
-            "is_completed", "completed_at", "submission_count", "latest_score",
+            "is_completed", "completed_at", "submission_count", "output_ready", "latest_score",
             "created_at", "updated_at",
         ]
         # `position` only changes through the reorder endpoint.
@@ -135,6 +136,9 @@ class TaskSerializer(serializers.ModelSerializer):
 
     def get_submission_count(self, obj):
         return obj.submissions.count()
+
+    def get_output_ready(self, obj):
+        return output_ready(obj)
 
     def get_latest_score(self, obj):
         # Submissions are ordered newest first; unreviewed ones have no score.

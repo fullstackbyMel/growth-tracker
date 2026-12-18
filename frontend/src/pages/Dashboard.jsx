@@ -62,6 +62,7 @@ function Dashboard() {
     onToggle: completion.toggle,
     pending: completion.pendingId === task.id,
     onOutputSaved: load,
+    expandable: true,
   });
 
   return (
@@ -134,7 +135,7 @@ function Dashboard() {
               </p>
               <ul className="task-list">
                 {upcoming.map((task) => (
-                  <TaskRow key={task.id} task={task} showDate />
+                  <TaskRow key={task.id} task={task} showDate expandable />
                 ))}
                 {/* {upcoming.map((task) => (
                   <TaskRow key={task.id} task={task} showDate {...toggleProps(task)} />

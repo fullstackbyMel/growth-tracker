@@ -1907,3 +1907,193 @@ class GlowThemeTests(ApiTestCase):
             self.assertEqual(thresholds[0], 0, name)
             self.assertEqual(thresholds[-1], 100, name)
             self.assertEqual(thresholds, sorted(set(thresholds)), name)
+
+from datetime import time as dtime
+
+from .services import counted_completions
+
+
+class RestartTests(ApiTestCase):
+    def on(self, dates):
+        return [
+            Task.objects.create(project=self.project, title=f"T{i}", scheduled_date=d, position=i)
+            for i, d in enumerate(dates, start=1)
+        ]
+
+    def dates(self):
+        return [t.scheduled_date for t in self.project.tasks.order_by("position")]
+
+    def restart(self, day="2026-11-26", project=None):
+        project = project or self.project
+        return self.client.post(f"/api/projects/{project.id}/restart/", {"date": day}, format="json")
+
+    def preview(self, day="2026-11-26", project=None):
+        project = project or self.project
+        return self.client.get(f"/api/projects/{project.id}/restart_preview/?date={day}")
+
+    def test_a_daily_plan_restarts_today_and_keeps_its_shape(self):
+        week = [date(2026, 11, 20) + timedelta(days=i) for i in range(7)]  # every weekday
+        tasks = self.on(week)
+        for task in tasks[:3]:
+            CompletionRecord.objects.create(task=task, completion_date=task.scheduled_date)
+
+        response = self.restart("2026-11-26")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((response.data["mode"], response.data["new_first"]), ("daily", "2026-11-26"))
+        self.assertEqual(self.dates(), [date(2026, 11, 26) + timedelta(days=i) for i in range(7)])
+
+        project = self.client.get(f"/api/projects/{self.project.id}/").data
+        self.assertEqual(project["progress"]["percentage"], 0)
+        self.assertEqual(project["restart_count"], 1)
+        self.assertEqual(project["start_date"], "2026-11-26")
+        put_away = CompletionRecord.objects.filter(restarted=True)
+        self.assertEqual(put_away.count(), 3)  # kept, not deleted
+        self.assertFalse(put_away.filter(undone_at__isnull=True).exists())
+
+    def test_a_weekday_plan_restarts_on_the_next_matching_weekday(self):
+        self.on([date(2026, 11, 9), date(2026, 11, 16), date(2026, 11, 23)])  # Mondays
+        response = self.restart("2026-11-26")  # a Thursday
+        self.assertEqual(response.data["mode"], "weekdays")
+        self.assertEqual(response.data["weekday_names"], ["Monday"])
+        self.assertEqual(self.dates(), [date(2026, 11, 30), date(2026, 12, 7), date(2026, 12, 14)])
+
+    def test_on_the_matching_weekday_day_one_is_today(self):
+        self.on([date(2026, 11, 9), date(2026, 11, 16)])
+        self.assertEqual(self.restart("2026-11-23").data["new_first"], "2026-11-23")
+        self.assertEqual(self.dates(), [date(2026, 11, 23), date(2026, 11, 30)])
+
+    def test_mixed_weekdays_keep_every_task_on_its_weekday(self):
+        before = [date(2026, 11, 9), date(2026, 11, 14), date(2026, 11, 15), date(2026, 11, 16)]  # Mon Sat Sun Mon
+        self.on(before)
+        self.restart("2026-11-25")  # a Wednesday
+        after = self.dates()
+        self.assertEqual(after[0], date(2026, 11, 30))
+        self.assertEqual([d.weekday() for d in after], [d.weekday() for d in before])
+
+    def test_a_plan_that_has_not_started_yet_moves_earlier(self):
+        self.on([date(2026, 12, 10) + timedelta(days=i) for i in range(7)])
+        self.assertEqual(self.restart("2026-11-26").data["new_first"], "2026-11-26")
+
+    def test_preview_describes_the_change_without_saving_it(self):
+        self.on([date(2026, 11, 9), date(2026, 11, 16)])
+        data = self.preview("2026-11-26").data
+        self.assertEqual((data["task_count"], data["old_first"]), (2, "2026-11-09"))
+        self.assertEqual((data["new_first"], data["new_last"]), ("2026-11-30", "2026-12-07"))
+        self.assertEqual(self.dates(), [date(2026, 11, 9), date(2026, 11, 16)])
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.restart_count, 0)
+
+    def test_history_streaks_and_totals_keep_the_restarted_completions(self):
+        tasks = self.on([date(2026, 11, 20) + timedelta(days=i) for i in range(7)])
+        CompletionRecord.objects.create(task=tasks[0], completion_date=date(2026, 11, 25))
+        CompletionRecord.objects.create(task=tasks[1], completion_date=date(2026, 11, 26))
+        self.restart("2026-11-26")
+
+        self.assertEqual(current_streak(self.user, TODAY), 2)
+        self.assertEqual(counted_completions(self.user).count(), 2)
+        history = self.client.get("/api/history/?date=2026-11-26").data
+        self.assertEqual(history["daily"][-1]["count"], 1)
+        self.assertEqual(history["summary"]["total_completed"], 2)
+        # The progress line is about the current round, so it matches the live 0%.
+        self.assertEqual(history["project_progress"]["projects"][0]["points"][-1], 0)
+
+    def test_a_completed_project_becomes_active_again(self):
+        self.on([date(2026, 11, 26)])
+        self.project.status = Project.Status.COMPLETED
+        self.project.save()
+        self.restart("2026-11-26")
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, "active")
+
+    def test_cancelled_tasks_are_left_alone(self):
+        tasks = self.on([date(2026, 11, 20) + timedelta(days=i) for i in range(7)])
+        Task.objects.filter(pk=tasks[2].pk).update(status=Task.Status.CANCELLED)
+        self.restart("2026-11-30")
+        tasks[2].refresh_from_db()
+        self.assertEqual(tasks[2].scheduled_date, date(2026, 11, 22))
+
+    def test_required_outputs_must_be_submitted_again_after_a_restart(self):
+        task = self.on([date(2026, 11, 26)])[0]
+        Task.objects.filter(pk=task.pk).update(requires_output=True)
+        Submission.objects.create(task=task, output_text="first round")
+        self.assertTrue(self.client.get(f"/api/tasks/{task.id}/").data["output_ready"])
+
+        self.restart("2026-11-26")
+        self.assertFalse(self.client.get(f"/api/tasks/{task.id}/").data["output_ready"])
+        blocked = self.client.post(f"/api/tasks/{task.id}/complete/", {"date": "2026-11-26"}, format="json")
+        self.assertEqual(blocked.status_code, 400)
+
+        self.client.post(f"/api/tasks/{task.id}/submissions/", {"output_text": "second round"}, format="json")
+        self.assertTrue(self.client.get(f"/api/tasks/{task.id}/").data["output_ready"])
+        done = self.client.post(f"/api/tasks/{task.id}/complete/", {"date": "2026-11-26"}, format="json")
+        self.assertEqual(done.status_code, 200)
+
+    def test_bad_requests_are_refused(self):
+        self.assertEqual(self.restart().status_code, 400)  # no tasks yet
+        self.on([date(2026, 11, 26)])
+        self.assertEqual(self.restart("2026-02-31").status_code, 400)
+        self.assertEqual(self.restart("2099-01-01").status_code, 400)  # far in the future
+        self.assertEqual(self.client.post(f"/api/projects/{self.project.id}/restart/", {}, format="json").status_code, 400)
+        self.project.status = Project.Status.ARCHIVED
+        self.project.save()
+        self.assertEqual(self.restart().status_code, 400)
+
+    def test_other_users_projects_are_404(self):
+        theirs = Project.objects.create(owner=self.other, title="Theirs")
+        self.assertEqual(self.restart(project=theirs).status_code, 404)
+        self.assertEqual(self.preview(project=theirs).status_code, 404)
+
+
+class CalendarApiTests(ApiTestCase):
+    def get(self, start="2026-11-23", end="2026-11-29"):
+        return self.client.get(f"/api/calendar/?start={start}&end={end}")
+
+    def add(self, title, day, **extra):
+        return Task.objects.create(
+            project=extra.pop("project", self.project), title=title,
+            scheduled_date=day, position=extra.pop("position", 1), **extra,
+        )
+
+    def test_tasks_in_range_come_back_in_time_order(self):
+        self.add("No time", date(2026, 11, 24), position=3)
+        self.add("Late", date(2026, 11, 24), scheduled_time=dtime(18, 0), position=1)
+        self.add("Early", date(2026, 11, 24), scheduled_time=dtime(8, 0), position=2)
+        self.add("Outside", date(2026, 12, 5))
+        data = self.get().data["tasks"]
+        self.assertEqual([t["title"] for t in data], ["Early", "Late", "No time"])
+        self.assertEqual(data[0]["scheduled_time"], "08:00")
+        self.assertEqual(data[0]["project_icon"], self.project.icon)
+
+    def test_both_ends_of_the_range_are_included(self):
+        self.add("First", date(2026, 11, 23))
+        self.add("Last", date(2026, 11, 29), position=2)
+        self.assertEqual(len(self.get().data["tasks"]), 2)
+
+    def test_paused_projects_and_cancelled_tasks_are_left_out(self):
+        paused = Project.objects.create(owner=self.user, title="Paused", status=Project.Status.PAUSED)
+        self.add("Hidden by project", date(2026, 11, 24), project=paused)
+        self.add("Cancelled", date(2026, 11, 24), status=Task.Status.CANCELLED)
+        self.add("Shown", date(2026, 11, 24), position=2)
+        self.assertEqual([t["title"] for t in self.get().data["tasks"]], ["Shown"])
+
+    def test_done_and_output_flags(self):
+        done = self.add("Done", date(2026, 11, 24))
+        CompletionRecord.objects.create(task=done, completion_date=TODAY)
+        needs = self.add("Needs output", date(2026, 11, 24), position=2, requires_output=True)
+        flags = {t["title"]: t for t in self.get().data["tasks"]}
+        self.assertTrue(flags["Done"]["is_completed"])
+        self.assertFalse(flags["Needs output"]["output_ready"])
+        Submission.objects.create(task=needs, output_text="x")
+        self.assertTrue({t["title"]: t for t in self.get().data["tasks"]}["Needs output"]["output_ready"])
+
+    def test_range_rules(self):
+        self.assertEqual(self.get("2026-11-01", "2026-12-12").status_code, 200)  # 42 days
+        self.assertEqual(self.get("2026-11-01", "2026-12-13").status_code, 400)  # 43 days
+        self.assertEqual(self.get("2026-11-29", "2026-11-23").status_code, 400)
+        self.assertEqual(self.get("1990-01-01", "1990-01-07").status_code, 400)
+        self.assertEqual(self.client.get("/api/calendar/").status_code, 400)
+
+    def test_other_users_tasks_never_appear(self):
+        theirs = Project.objects.create(owner=self.other, title="Theirs")
+        self.add("Secret", date(2026, 11, 24), project=theirs)
+        self.assertEqual(self.get().data["tasks"], [])
